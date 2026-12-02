@@ -1734,6 +1734,7 @@ def _parse_m3u(data, source, deadline, check_limits):
         )
 
     header_seen = False
+    endlist_seen = False
     archive_defaults = {}
     pending = None
     next_group = ""
@@ -1754,7 +1755,11 @@ def _parse_m3u(data, source, deadline, check_limits):
         if not stripped:
             continue
         upper = stripped.upper()
-        if upper.startswith("#EXT-X-"):
+        if endlist_seen or upper.startswith("#EXT-X-"):
+            if not endlist_seen and upper == "#EXT-X-ENDLIST" and raw_records:
+                # Some channel lists append the HLS end marker as a footer.
+                endlist_seen = True
+                continue
             raise ContentError(
                 N_("The selected file is an HLS stream manifest, not a channel list."),
                 ContentError.INVALID_RESPONSE,

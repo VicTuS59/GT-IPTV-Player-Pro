@@ -54,6 +54,44 @@ def http_response(body, headers):
     return response
 
 
+class PlaylistTests(unittest.TestCase):
+    def test_channel_playlist_accepts_a_trailing_hls_end_marker(self):
+        for footer in (b'#EXT-X-ENDLIST\n', b'  #ext-x-endlist \r\n\r\n'):
+            with self.subTest(footer=footer):
+                client = make_client(fetcher=lambda *args, **kwargs: M3U + footer)
+                diagnostics = client.prepare()
+                self.assertEqual(diagnostics['channels'], 1)
+                self.assertEqual(diagnostics['categories'], 1)
+                self.assertEqual(diagnostics['skipped_entries'], 0)
+
+    def test_hls_master_and_media_playlists_are_rejected(self):
+        manifests = {
+            'master': (b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\n'
+                       b'https://example.org/variant.m3u8\n'),
+            'media': (b'#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,Segment\n'
+                      b'https://example.org/segment.ts\n#EXT-X-ENDLIST\n'),
+        }
+        for kind, manifest in manifests.items():
+            with self.subTest(kind=kind):
+                client = make_client(fetcher=lambda *args, **kwargs: manifest)
+                with self.assertRaisesRegex(m3u.ContentError, 'HLS stream manifest') as raised:
+                    client.prepare()
+                self.assertEqual(raised.exception.reason, m3u.ContentError.INVALID_RESPONSE)
+
+    def test_hls_end_marker_requires_channels_and_must_end_the_playlist(self):
+        footer = b'#EXT-X-ENDLIST\n'
+        playlists = {
+            'no channels': b'#EXTM3U\n' + footer,
+            'more channels after marker': M3U + footer + b'#EXTINF:-1,Other\nhttps://example.org/other\n',
+        }
+        for kind, playlist in playlists.items():
+            with self.subTest(kind=kind):
+                client = make_client(fetcher=lambda *args, **kwargs: playlist)
+                with self.assertRaisesRegex(m3u.ContentError, 'HLS stream manifest') as raised:
+                    client.prepare()
+                self.assertEqual(raised.exception.reason, m3u.ContentError.INVALID_RESPONSE)
+
+
 class TransportTests(unittest.TestCase):
     def test_progressing_download_can_cross_the_previous_deadline(self):
         clock = types.SimpleNamespace(seconds=0)
