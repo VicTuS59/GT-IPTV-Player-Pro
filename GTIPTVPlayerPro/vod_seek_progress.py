@@ -9,8 +9,9 @@ PTS_MASK = (1 << 33) - 1
 
 
 class SeekProgress:
-    def __init__(self, origin, target, now):
+    def __init__(self, origin, target, now, *, allow_position_progress=False):
         self.origin, self.target = int(origin), int(target)
+        self.allow_position_progress = allow_position_progress
         self.started = self.last_sample = float(now)
         self.deadline = float(now) + SEEK_SECONDS
         self.arrived_at = None
@@ -28,7 +29,8 @@ class SeekProgress:
     def observe(self, position, pts, now):
         # Some unsupported drivers expose a permanent zero clock. It is not
         # evidence that a video with an advancing service clock is frozen.
-        if pts == 0:pts = None
+        if not isinstance(pts, int) or pts <= 0:
+            pts = None
         elapsed = max(0.0, now - self.last_sample)
         self.last_sample = now
         if position >= 0 or pts is not None:
@@ -46,7 +48,8 @@ class SeekProgress:
         pts_step = ((pts - self.last_pts) & PTS_MASK) if pts is not None and self.last_pts is not None else 0
         if 0 < position_step <= max(3, elapsed + 2):
             self.position_steps += 1
-            if pts is None:self.last_movement = now
+            if pts is None or self.allow_position_progress:
+                self.last_movement = now
         elif position_step < 0 or position_step > max(3, elapsed + 2):
             self.position_steps = 0
         if 0 < pts_step <= 90000 * max(3, elapsed + 2):
@@ -58,6 +61,8 @@ class SeekProgress:
         self.last_position, self.last_pts = position, pts
         if self.arrived_at is None or now - self.arrived_at < 1.0:
             return False
+        if self.allow_position_progress and near and self.position_steps >= 3 and self.moving(now):
+            return True
         # Known video PTS takes precedence over a possibly cached time label.
         return self.pts_steps >= 2 if pts is not None else self.position_steps >= 2
 

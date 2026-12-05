@@ -23,12 +23,14 @@ class SearchPoster(object):
         self.mailbox=None
         self.lock=threading.Lock()
         self.dwell=eTimer();self.poll=eTimer()
-        _connect_timer(self.dwell,self.start)
-        _connect_timer(self.poll,self.tick)
+        self.timer_connections = (
+            _connect_timer(self.dwell, self.start),
+            _connect_timer(self.poll, self.tick),
+        )
 
     def target(self):
         s=self.screen
-        if self.closed or getattr(s, '_closed', True) or not s._results:return None
+        if self.closed or getattr(s, '_closed', True) is not False or not s._results:return None
         try:
             item=s._results[s.selected_index]
         except ContentError as error:
@@ -67,10 +69,15 @@ class SearchPoster(object):
         key=self.target()
         if key is None or key!=self.key:return
         generation=self.generation
-        token=self.token=_WorkerToken(TIMEOUT_SECONDS)
+        try:
+            token = _WorkerToken(TIMEOUT_SECONDS)
+            if self.workers is None:
+                self.workers = LatestPosterWorkers(worker_count=2)
+        except MemoryError:
+            return
+        self.token=token
         client=self.screen.client
         url=key[2]
-        if self.workers is None:self.workers=LatestPosterWorkers(worker_count=2)
         def work():
             path=''
             try:
@@ -113,4 +120,5 @@ class SearchPoster(object):
         if self.closed:return
         self.closed=True
         self.cancel()
+        self.timer_connections = ()
         if self.workers is not None:self.workers.close()

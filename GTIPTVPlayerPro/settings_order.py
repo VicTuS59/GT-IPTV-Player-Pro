@@ -14,6 +14,7 @@ DEFAULT_SETTINGS_ORDER = (
     "metadata_enabled", "tmdb_api_key", "dvb_epg", "category_lock",
     "appearance", "subtitles", "playlist_files", "downloads", "weather",
     "web_interface", "youtube", "backup", "restore", "software_update",
+    "classic_number_seek",
 )
 DEFAULT_ORDER_PATH = "/etc/enigma2/gtiptvplayer/settings-order.json"
 MAX_ORDER_BYTES = 4096

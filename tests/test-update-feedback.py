@@ -64,6 +64,9 @@ class RestartHandoffTests(unittest.TestCase):
   names={'_ask_restart','_resumed','_restart_ready','_restart','_read_display_state'}
   methods=[n for n in controller.body if isinstance(n,ast.FunctionDef) and n.name in names]
   namespace=dict(__package__=PACKAGE_NAME,PLUGIN_VERSION='1.0.0-r0',effective_version=lambda state:state['installed'],receiver_busy=lambda session:False,message=lambda key:key,MessageBox=types.SimpleNamespace(TYPE_YESNO=1),UpdateError=service.UpdateError)
+  loader=__import__(PACKAGE_NAME+'.source_loader',fromlist=['*']);ui=__import__(PACKAGE_NAME+'.ui_update',fromlist=['*'])
+  namespace.update(start_timer=loader.start_timer,stop_timer=loader.stop_timer,log_event=Mock(),
+                   restore_parent_after_open_failure=ui.restore_parent_after_open_failure)
   exec(compile(ast.fix_missing_locations(ast.Module(body=methods,type_ignores=[])),'actual-update-restart-methods','exec'),namespace)
   cls=type('ActualRestartController',(),{n.name:namespace[n.name] for n in methods});self.s=s=cls()
   s._closed=False;s._busy='';s._restart_open=False;s._restart_pending=False;s._restart_confirmed=False;s._restart_attempts=0;s.execing=False;s._restart_timer=Mock();s._render=Mock()

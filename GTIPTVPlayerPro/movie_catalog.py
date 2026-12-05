@@ -7,7 +7,7 @@ import threading
 import time
 import weakref
 
-from .content import ContentError, ContentItem
+from .content import ContentError, ContentItem, MovieSearchPage
 from .portal_identity import safe_series_id
 from .vod_catalog import VodCatalogCache, vod_catalog_account_scope
 from .i18n import N_
@@ -126,6 +126,7 @@ class MovieCatalogIndex:
             reader = type(self)(self.client, directory='shared-ram-reader',
                 clock=self.clock, max_items=self.max_items, max_bytes=self.max_bytes)
             reader.category_list, reader.scope = self.category_list, self.scope
+            reader.browse_category = getattr(self, 'browse_category', None)
             backend = self._memory.borrow_complete(reader)
             if backend is None:
                 return None
@@ -264,4 +265,141 @@ class SeriesCatalogIndex(MovieCatalogIndex):
         if isinstance(record.get("j"), int) and 0 <= record["j"] <= 250000:
             item.portal_catalog_page = record["j"]
         return item
+
+
+class SelectedCategoryCatalog:
+    """Search only the chosen categories, retaining already loaded RAM rows."""
+
+    def __init__(self, client, kind, category_ids, browse_catalog=None):
+        self.client = client
+        self._index_type = SeriesCatalogIndex if kind == "series" else MovieCatalogIndex
+        self._categories = tuple(dict.fromkeys(category for category in category_ids if category not in ("", "*")))
+        self._lock = threading.RLock()
+        self._indexes = {}
+        self._states = {}
+        self._preparing = False
+        self._closed = False
+        if browse_catalog is not None:
+            try:
+                for category in self._categories:
+                    reader = browse_catalog.borrow_search(category)
+                    if reader is not None:
+                        self._indexes[category] = reader
+                        self._states[category] = reader.state()
+            except BaseException:
+                self.close()
+                raise
+
+    def _check_open(self, token):
+        _check(token)
+        if self._closed:
+            raise ContentError(reason=ContentError.CANCELLED)
+
+    def state(self):
+        with self._lock:
+            states = tuple(self._states.values())
+            failed = next((state for state in states if state.get("reason")), {})
+            return dict(movies=sum(state["movies"] for state in states),
+                        complete=len(states) == len(self._categories)
+                        and not self._preparing and all(state["complete"] for state in states),
+                        preparing=self._preparing, reason=failed.get("reason", ""),
+                        limit_kind=failed.get("limit_kind", ""))
+
+    def prepare(self, token=None, callback=None, force=False):
+        with self._lock:
+            self._check_open(token)
+            self._preparing = True
+            previous = ()
+            if force:
+                previous = tuple(self._indexes.values())
+                self._indexes.clear()
+                self._states.clear()
+        try:
+            for index in previous:
+                index.close()
+            for category in self._categories:
+                with self._lock:
+                    self._check_open(token)
+                    if self._states.get(category, {}).get("complete"):
+                        continue
+                    index = self._indexes.get(category)
+                    if index is None:
+                        index = self._index_type(self.client)
+                        index.category_list = True
+                        index.browse_category = category
+                        if index.scope:
+                            index.scope += ":plain-search:category:" + category
+                        self._indexes[category] = index
+                state = index.prepare(token, force=force)
+                with self._lock:
+                    self._check_open(token)
+                    self._states[category] = state
+                if callable(callback):
+                    callback(self.state())
+                if state.get("reason") in ("limit", "storage", ContentError.ACCESS_DENIED, ContentError.RATE_LIMITED):
+                    break
+        finally:
+            with self._lock:
+                self._preparing = False
+        return self.state()
+
+    def _readable_indexes(self, token):
+        with self._lock:
+            self._check_open(token)
+            # Preview ready categories while the producer fetches the next one.
+            return tuple(self._indexes[category] for category in self._categories
+                         if self._states.get(category, {}).get("movies"))
+
+    def search(self, query, page=1, page_size=14, hidden_category_ids=(), token=None, *, discovery=None):
+        """Bounded first-page preview while some selected categories are pending."""
+        items, seen = [], set()
+        for index in self._readable_indexes(token):
+            result = index.search(query, page=page, page_size=page_size,
+                                  hidden_category_ids=hidden_category_ids, token=token, discovery=discovery)
+            for item in result.items:
+                if item.stream_id not in seen:
+                    seen.add(item.stream_id)
+                    items.append(item)
+                    if len(items) == page_size:
+                        break
+            if len(items) == page_size:
+                break
+        result = MovieSearchPage(items, page=page, page_size=page_size, total_items=len(items), source="catalog")
+        result.catalog_state = dict(self.state(), complete=False)
+        return result
+
+    def search_all(self, query, hidden_category_ids=(), token=None, *, discovery=None):
+        from .category_content import CategorySearchResults
+        views = []
+        results = None
+        try:
+            for index in self._readable_indexes(token):
+                result = index.search_all(query, hidden_category_ids, token, discovery=discovery)
+                if getattr(result.items, "full_search", False):
+                    if result.items:
+                        views.append(result.items)
+                    else:
+                        result.items.close()
+            results = CategorySearchResults(views, token)
+            result = MovieSearchPage(page_size=len(results), total_items=len(results), source="catalog")
+            result.items, result.catalog_state = results, self.state()
+            return result
+        except BaseException:
+            if results is not None:
+                results.close()
+            else:
+                for view in views:
+                    view.close()
+            raise
+
+    def close(self):
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            indexes = tuple(self._indexes.values())
+            self._indexes.clear()
+            self._states.clear()
+        for index in indexes:
+            index.close()
 

@@ -296,7 +296,7 @@ class WatchedEpisodeStore(object):
                     accepted = WRITER.submit(self._write_key(key), commit,
                                              cleanup=outcome["done"].set,
                                              value=value, essential=True)
-            except (RuntimeError, OSError) as error:
+            except (RuntimeError, OSError, MemoryError) as error:
                 log_event("episode_history", "queue-failed", error)
                 accepted = False
             if not accepted:
@@ -463,7 +463,10 @@ class EpisodeCompletionWatcher(object):
                 or (self.eof and self.length <= 0 and self.position >= 5
                     and self.advancing_samples > 0)):
             return False
-        self.recorded = bool(self.store.mark_async(self.key))
+        try:
+            self.recorded = bool(self.store.mark_async(self.key))
+        except MemoryError as error:
+            log_event("episode_history", "completion-not-queued", error)
         return self.recorded
 
     def sample_current(self):

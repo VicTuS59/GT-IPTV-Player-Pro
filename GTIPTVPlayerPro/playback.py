@@ -43,21 +43,6 @@ def _client_is_stalker(client):
     ).strip().lower() == "stalker"
 
 
-def _item_is_stalker(item):
-    content_type = str(getattr(item, "content_type", "") or "").lower()
-    return bool(
-        str(
-            getattr(item, "source_type", "")
-            or getattr(item, "provider", "")
-            or ""
-        ).strip().lower() == "stalker"
-        or _safe_resume_portal_request_type(
-            getattr(item, "portal_request_type", ""),
-            content_type,
-        )
-    )
-
-
 def _resume_stream_id(value, content_type, allow_portal_composite=False):
     raw_value = str(value or "")
     numeric_value = raw_value.strip()
@@ -131,22 +116,21 @@ def _safe_resume_icon(value):
 
 
 def resume_item_metadata(item):
-    """Return the minimum safe data needed to reopen a VOD item."""
-    content_type = str(getattr(item, "content_type", "") or "").lower()
-    is_stalker = _item_is_stalker(item)
-    stream_id = _resume_stream_id(
-        getattr(item, "stream_id", ""),
-        content_type,
-        allow_portal_composite=is_stalker,
-    )
+    """Snapshot a playable item or validate its already-serialized metadata."""
+    read = item.get if isinstance(item, dict) else lambda name, default="": getattr(item, name, default)
+    content_type = str(read("content_type") or "").lower()
+    request_type = _safe_resume_portal_request_type(read("portal_request_type"), content_type)
+    source_type = str(read("source_type") or read("provider") or "").strip().lower()
+    is_stalker = source_type == "stalker" or bool(request_type)
+    stream_id = _resume_stream_id(read("stream_id"), content_type, allow_portal_composite=is_stalker)
     if content_type not in ("movie", "series") or not stream_id:
         return {}
-    name = str(getattr(item, "name", "") or "").replace("\r", " ")
+    name = str(read("name") or "").replace("\r", " ")
     name = name.replace("\n", " ").strip()[:180]
-    extension = str(getattr(item, "extension", "") or "").lower().lstrip(".")
+    extension = str(read("extension") or "").lower().lstrip(".")
     if not extension.replace("_", "").isalnum():
         extension = ""
-    raw_parent_id = str(getattr(item, "parent_id", "") or "")
+    raw_parent_id = str(read("parent_id") or "")
     parent_id = raw_parent_id.strip()
     if not parent_id.isdigit():
         parent_id = (
@@ -154,31 +138,25 @@ def resume_item_metadata(item):
             if content_type == "series" and is_stalker
             else ""
         )
-    parent = getattr(item, "favorite_parent", None)
-    parent_name = str(getattr(parent, "name", "") or "")
+    parent = read("favorite_parent", None)
+    parent_name = str(read("parent_name") or getattr(parent, "name", "") or "")
     parent_name = parent_name.replace("\r", " ").replace("\n", " ")
     parent_name = " ".join(parent_name.split())[:180]
     metadata = {
         "content_type": content_type,
         "stream_id": stream_id[:40] if stream_id.isdigit() else stream_id,
         "name": name or "GT IPTV",
-        "category_id": str(
-            getattr(item, "category_id", "") or ""
-        ).strip()[:40],
+        "category_id": str(read("category_id") or "").strip()[:40],
         "extension": (extension[:12] or "mp4"),
-        "season": str(getattr(item, "season", "") or "").strip()[:12],
-        "episode": str(getattr(item, "episode", "") or "").strip()[:12],
-        "year": str(getattr(item, "year", "") or "").strip()[:12],
-        "icon": _safe_resume_icon(getattr(item, "icon", "")),
+        "season": str(read("season") or "").strip()[:12],
+        "episode": str(read("episode") or "").strip()[:12],
+        "year": str(read("year") or "").strip()[:12],
+        "icon": _safe_resume_icon(read("icon")),
         "parent_id": parent_id[:40] if parent_id.isdigit() else parent_id,
         "parent_name": parent_name if parent_id else "",
     }
     if is_stalker:
         metadata["source_type"] = "stalker"
-        request_type = _safe_resume_portal_request_type(
-            getattr(item, "portal_request_type", ""),
-            content_type,
-        )
         if request_type:
             metadata["portal_request_type"] = request_type
     return metadata
@@ -400,10 +378,11 @@ class PlaybackResumeStore(object):
         return results[:MAX_RESUME_ITEMS]
 
     def remember_async(self, key, item, account_scope=""):
-        from copy import deepcopy
-        item = deepcopy(item)
+        metadata = resume_item_metadata(item)
+        if not metadata:
+            return False
         return WRITER.submit(("enrich", self.path, key),
-                             lambda: self.remember(key, item, account_scope))
+                             lambda: self.remember(key, metadata, account_scope))
 
     @guarded_mutation
     def remember(self, key, item, account_scope=""):

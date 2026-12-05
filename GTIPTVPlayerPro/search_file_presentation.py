@@ -77,7 +77,10 @@ def setup(s,kind,items):
     refresh(s)
 
 def layout_ready(s):
-    if s._r102_kind=='files':
+    kind = getattr(s, '_r102_kind', None)
+    if kind is None or getattr(s, '_closed', False) is not False or getattr(s, '_r102_closed', False) is not False:
+        return
+    if kind=='files':
         unused_box,row=file_list_geometry(*s._seven_size)
         native=getattr(s['filelist'],'l',None)
         if native is not None and callable(getattr(native,'setItemHeight',None)):native.setItemHeight(row)
@@ -86,13 +89,15 @@ def layout_ready(s):
     finally:s._r102_force_fit=False
 
 def refresh(s):
-    if getattr(s,'_closed',False) or getattr(s,'_r102_closed',False):return
+    kind = getattr(s, '_r102_kind', None)
+    if kind is None or getattr(s, '_closed', False) is not False or getattr(s, '_r102_closed', False) is not False:
+        return
     text(s,'r102_gt','GT',60);text(s,'r102_brand','IPTV PLAYER PRO',40)
     text(s,'r102_web_hint',_('Hold MENU for 3 seconds: Web interface'),20)
-    if s._r102_kind=='files':_files(s)
+    if kind=='files':_files(s)
     else:_search(s)
-    _paint_footer(s,keys={'arrows':'▲▼◀▶'} if s._r102_kind=='files' else None,
-                  sizes={'arrows':28} if s._r102_kind=='files' else None)
+    _paint_footer(s,keys={'arrows':'▲▼◀▶'} if kind=='files' else None,
+                  sizes={'arrows':28} if kind=='files' else None)
 
 def close_files(s):
     s._r102_closed=True

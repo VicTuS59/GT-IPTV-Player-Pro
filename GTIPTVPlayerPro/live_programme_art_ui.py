@@ -9,6 +9,7 @@ from .background import attach_pixmap
 from .diagnostics import log_event
 from .i18n import metadata_language
 from .live_programme_art import POSTER_DWELL_MS, POSTER_RETRY_SECONDS, programme_query, shared_programme_posters
+from .source_loader import start_timer, stop_timer
 
 
 def live_guide_side_geometry(width, height, px):
@@ -64,14 +65,16 @@ class LiveProgrammePosterMixin(object):
         self._programme_poster_diagnostic_state = None
         self._programme_poster_dwell = timer_factory()
         self._programme_poster_poll = timer_factory()
-        connect_timer(self._programme_poster_dwell, self._programme_poster_start)
-        connect_timer(self._programme_poster_poll, self._programme_poster_tick)
+        self._programme_poster_connections = [
+            connect_timer(self._programme_poster_dwell, self._programme_poster_start),
+            connect_timer(self._programme_poster_poll, self._programme_poster_tick),
+        ]
         log_event("programme_art", "stage=init enabled={} tmdb_key={} language={}".format(
             self._programme_poster_options["enabled"], bool(self._programme_poster_options["api_key"]),
             self._programme_poster_options["language"]))
 
     def _programme_poster_target(self):
-        if (self._closed or self._fullscreen_active
+        if (getattr(self, "_closed", True) is not False or self._fullscreen_active
                 or getattr(self, "_live_modal_active", False) or not self._entries):
             return None, None
         key = self._selection_key(self._entries[self.selected_index])
@@ -87,8 +90,8 @@ class LiveProgrammePosterMixin(object):
 
     def _cancel_programme_poster(self):
         self._programme_poster_generation += 1
-        self._programme_poster_dwell.stop()
-        self._programme_poster_poll.stop()
+        stop_timer(self._programme_poster_dwell)
+        stop_timer(self._programme_poster_poll)
         request = self._programme_poster_request
         self._programme_poster_request = None
         if request is not None:
@@ -99,10 +102,15 @@ class LiveProgrammePosterMixin(object):
         self._programme_poster_cache_recovery = False
         self._programme_poster_started_at = 0.0
         self._close_live_pixmap_loader(self, "live-programme-poster")
-        self["detail_programme_poster"].hide()
-        self._restore_programme_picon()
+        try:
+            self["detail_programme_poster"].hide()
+            self._restore_programme_picon()
+        except (AttributeError, KeyError, RuntimeError, OSError, TypeError, MemoryError):
+            pass
 
     def _schedule_programme_poster(self):
+        if getattr(self, "_closed", True) is not False:
+            return
         options = self._programme_poster_options
         key, query = self._programme_poster_target()
         if not options["enabled"]:
@@ -128,22 +136,29 @@ class LiveProgrammePosterMixin(object):
                     source, query["title"]))
                 self._apply_programme_poster(path, key)
                 return
-            self._programme_poster_dwell.start(POSTER_DWELL_MS, True)
+            start_timer(self._programme_poster_dwell, POSTER_DWELL_MS)
 
     def _programme_poster_start(self):
+        if getattr(self, "_closed", True) is not False or self._fullscreen_active:
+            return
         key, query = self._programme_poster_target()
         if key is None or key != self._programme_poster_key:
             self._schedule_programme_poster()
             return
-        self._programme_poster_request = shared_programme_posters().submit(
-            key, query, self._programme_poster_options,
-        )
+        try:
+            request = shared_programme_posters().submit(key, query, self._programme_poster_options)
+        except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
+            log_event("programme_art", "Could not start the programme artwork worker", error)
+            return
+        self._programme_poster_request = request
         if self._programme_poster_request.done.is_set():
             self._programme_poster_tick()
         else:
-            self._programme_poster_poll.start(100, True)
+            self._arm_programme_poster_poll(request)
 
     def _programme_poster_tick(self):
+        if getattr(self, "_closed", True) is not False or self._fullscreen_active:
+            return
         request = self._programme_poster_request
         key, unused_query = self._programme_poster_target()
         if request is None:
@@ -159,13 +174,18 @@ class LiveProgrammePosterMixin(object):
                 self._retry_programme_poster(request)
             return
         if request.active():
-            self._programme_poster_poll.start(100, True)
+            self._arm_programme_poster_poll(request)
         else:
             if not request.cancelled.is_set():
                 request.retryable = True
             self._retry_programme_poster(request)
             request.cancel()
             self._programme_poster_request = None
+
+    def _arm_programme_poster_poll(self, request):
+        if not start_timer(self._programme_poster_poll, 100):
+            self._programme_poster_request = None
+            request.cancel()
 
     def _retry_programme_poster(self, request):
         key, unused_query = self._programme_poster_target()
@@ -177,16 +197,17 @@ class LiveProgrammePosterMixin(object):
         delay = max(POSTER_RETRY_SECONDS, request.retry_after - time.monotonic())
         log_event("programme_art", "stage=retry delay_seconds={} title={}".format(
             int(delay), request.query["title"]))
-        self._programme_poster_dwell.start(max(1, int(delay * 1000)), True)
+        start_timer(self._programme_poster_dwell, max(1, int(delay * 1000)))
 
     def _apply_programme_poster(self, path, key):
         generation = self._programme_poster_generation
         decode_started = time.monotonic()
 
         def loaded(success):
-            current, unused_query = self._programme_poster_target()
-            if generation != self._programme_poster_generation:
+            if (getattr(self, "_closed", True) is not False
+                    or generation != self._programme_poster_generation):
                 return
+            current, unused_query = self._programme_poster_target()
             if key != current or key != self._programme_poster_key:
                 # ePicLoad shows its widget immediately before this callback.
                 # A programme boundary can precede the next clock tick; clear
@@ -213,7 +234,7 @@ class LiveProgrammePosterMixin(object):
                 )
                 if not self._programme_poster_cache_recovery:
                     self._programme_poster_cache_recovery = True
-                    self._programme_poster_dwell.start(1, True)
+                    start_timer(self._programme_poster_dwell, 1)
 
         # The existing decoder fits the complete portrait to this widget;
         # transparent padding preserves the poster's original aspect ratio.

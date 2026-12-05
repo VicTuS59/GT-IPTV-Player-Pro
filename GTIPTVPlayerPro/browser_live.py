@@ -36,6 +36,11 @@ from .content import CONTENT_LABELS, ContentError
 from .diagnostics import log_event
 from .i18n import N_, _, localized_date_text, localized_short_weekday, localized_upper
 from .live_recovery import media_snapshot as _decoder_media_snapshot
+from .live_startup import (
+    LIVE_VIDEO_UNVERIFIED, LiveTuneCheck,
+    navigation_is_playing, navigation_matches, navigation_pending_reference, navigation_reference,
+    navigation_taken_over, restore_live_navigation,
+)
 from .live_history import LiveChannelListContext, live_channel_key, remember_live_channel
 from .live_channel_order import BulkChannelMove, ChannelMove, LiveChannelOrderStore, arrange_channels, channel_order_scope
 from .background import attach_native_alpha_pixmap
@@ -52,16 +57,27 @@ from .persistence import RESTORE_COORDINATOR
 from .remote_footer import prepared_skin, set_remote_footer
 from .scrollbar import hide_scrollbar, update_scrollbar
 from .selected_row_scroll import clear_selection, select_label
-from .settings import load_player_settings, service_engine_label
+from .settings import SUPPORTED_SERVICE_TYPES, load_player_settings, service_engine_label
+from .source_loader import start_timer, stop_timer
 from .seven_presentation import progress as set_broadcast_progress
 from .typography import _line_fits, clean_dynamic_text, current_text_size, ellipsize_dynamic_text, fit_dynamic_text, font_px, set_static_text, set_text_if_changed, visible_count
-from .ui_update import set_size, set_visible
+from .ui_update import restore_fullscreen_video, set_size, set_visible
 from .download_guard import allow as _allow_account_playback
 from .download_guard import cancel_pending as _cancel_download_pending
-from .browser_common import LIVE_PAGE_EPG_DWELL_MS, LIVE_SEARCH_FOOTER_ITEMS, M3U_LIVE_CHANNEL_MOVE_FOOTER_ITEMS, M3U_LIVE_STREAM_FOOTER_ITEMS
-from .browser_common import CATEGORY_MANAGER_FOOTER_ITEMS, CATEGORY_MANAGER_MOVE_FOOTER_ITEMS, FAVORITE_STAR_PATH, GTAsyncListScreen, LIVE_CHANNEL_MOVE_FOOTER_ITEMS, LIVE_CHANNEL_ORDER_FOOTER_ITEMS, LIVE_DETAIL_CACHE_TTL_SECONDS, LIVE_DETAIL_EMPTY_RETRY_SECONDS, LIVE_DETAIL_EPG_RETRY_LIMIT, LIVE_DETAIL_EPG_TIMEOUT_SECONDS, LIVE_DETAIL_PROGRESS_INTERVAL_MS, LIVE_EPG_CACHE_MAX_ENTRIES, LIVE_EPG_CACHE_TTL_SECONDS, LIVE_EPG_FETCH_LIMIT, LIVE_FULLSCREEN_RESULT_KIND, LIVE_PICON_DOWNLOAD_TIMEOUT, LIVE_PICON_PREFETCH_POLL_MS, LIVE_PICON_PREFETCH_WORKERS, LIVE_PREVIEW_FRAME_PATH, LIVE_PREVIEW_LINK_POLL_MS, LIVE_PREVIEW_VIDEO_ERROR_CHECKS, LIVE_PREVIEW_VIDEO_INITIAL_MS, LIVE_PREVIEW_VIDEO_MAX_CHECKS, LIVE_PREVIEW_VIDEO_RETRY_MS, LIVE_STREAM_FOOTER_ITEMS, LIVE_STREAM_PAGE_SIZE, M3U_SEARCH_FOOTER_ITEMS, M3U_SEARCH_RESULT_LIMIT, STALKER_LIVE_EPG_QUIET_MS, STALKER_LIVE_PICON_QUIET_MS, WORKER_LIST_TIMEOUT_SECONDS, WORKER_PLAYBACK_LINK_TIMEOUT_SECONDS, _FavoriteSupport, _WorkerCancelled, _WorkerToken, _bounded_client_call, _cached_picon_path, _cancel_worker_token, _client_epg_state, _client_supports, _connect_timer, _debug, _debug_identifier, _desktop_size, _disable_live_window_animation, _epg_event_starts_in_future, _is_m3u_client, _is_stalker_client, _live_detail_dwell_ms, _load_live_picon_path, _load_shared_live_epg, _mark_picon_failure, _picon_failure_active, _picon_failure_remaining, _read_proc_number, _live_picon_path_is_current, _live_picon_url, _scale, _stream_diag_pts_progress, _trace_fullscreen_osd, _valid_live_picon_file, _validated_content_type, _wrap_live_summary, content_client_for
+from .browser_common import LIVE_PAGE_EPG_DWELL_MS, LIVE_SEARCH_FOOTER_ITEMS, M3U_LIVE_CHANNEL_MOVE_FOOTER_ITEMS, M3U_LIVE_STREAM_FOOTER_ITEMS, _start_browser_worker
+from .browser_common import CATEGORY_MANAGER_FOOTER_ITEMS, CATEGORY_MANAGER_MOVE_FOOTER_ITEMS, FAVORITE_STAR_PATH, GTAsyncListScreen, LIVE_CHANNEL_MOVE_FOOTER_ITEMS, LIVE_CHANNEL_ORDER_FOOTER_ITEMS, LIVE_DETAIL_CACHE_TTL_SECONDS, LIVE_DETAIL_EMPTY_RETRY_SECONDS, LIVE_DETAIL_EPG_RETRY_LIMIT, LIVE_DETAIL_EPG_TIMEOUT_SECONDS, LIVE_DETAIL_PROGRESS_INTERVAL_MS, LIVE_EPG_CACHE_MAX_ENTRIES, LIVE_EPG_CACHE_TTL_SECONDS, LIVE_EPG_FETCH_LIMIT, LIVE_FULLSCREEN_RESULT_KIND, LIVE_PICON_DOWNLOAD_TIMEOUT, LIVE_PICON_PREFETCH_POLL_MS, LIVE_PICON_PREFETCH_WORKERS, LIVE_PREVIEW_FRAME_PATH, LIVE_PREVIEW_LINK_POLL_MS, LIVE_PREVIEW_VIDEO_INITIAL_MS, LIVE_PREVIEW_VIDEO_MAX_CHECKS, LIVE_PREVIEW_VIDEO_RETRY_MS, LIVE_STREAM_FOOTER_ITEMS, LIVE_STREAM_PAGE_SIZE, M3U_SEARCH_FOOTER_ITEMS, M3U_SEARCH_RESULT_LIMIT, STALKER_LIVE_EPG_QUIET_MS, STALKER_LIVE_PICON_QUIET_MS, WORKER_LIST_TIMEOUT_SECONDS, WORKER_PLAYBACK_LINK_TIMEOUT_SECONDS, _FavoriteSupport, _WorkerCancelled, _WorkerToken, _bounded_client_call, _cached_picon_path, _cancel_worker_token, _client_epg_state, _client_supports, _connect_timer, _debug, _debug_identifier, _desktop_size, _disable_live_window_animation, _epg_event_starts_in_future, _is_m3u_client, _is_stalker_client, _live_detail_dwell_ms, _load_live_picon_path, _load_shared_live_epg, _mark_picon_failure, _picon_failure_active, _picon_failure_remaining, _live_picon_path_is_current, _live_picon_url, _scale, _stream_diag_pts_progress, _trace_fullscreen_osd, _valid_live_picon_file, _validated_content_type, _wrap_live_summary, content_client_for
 
 LIVE_INITIAL_RESULT_POLL_MS = 45
+_LIVE_UI_ERRORS = (AttributeError, TypeError, RuntimeError, OSError, MemoryError)
+
+
+def _notify_live_restore_failure():
+    """Queue the warning after EXIT without holding the closing screen open."""
+    try:
+        from Tools.Notifications import AddPopup
+        AddPopup(_('Could not open the channel.'), MessageBox.TYPE_INFO, 5)
+    except Exception as error:
+        log_event('playback', 'Could not show the live restore warning', error)
 
 
 def _open_m3u_name_keyboard(screen, current_name, callback):
@@ -1339,6 +1355,9 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._pre_list_restored = False
         self._defer_preview_exit = defer_preview_exit
         self._preview_restore_deferred = False
+        self._preview_startup_check = None
+        self._preview_video_status = False
+        self._preview_open_after_start = False
         self._playing_preview_item = None
         self._playing_preview_key = ''
         self._playing_preview_index = -1
@@ -1358,7 +1377,6 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._stream_diag_play_id = ''
         self._stream_diag_started_at = 0.0
         self._stream_diag_probe = None
-        self._preview_video_attempts = 0
         self._preview_video_geometry = None
         self._preview_fallback_visible = True
         self._preview_auto_suspended_key = ''
@@ -1380,18 +1398,20 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._live_active_picon_timer = eTimer()
         self._live_active_picon_poll_timer = eTimer()
         self._live_picon_prefetch_poll_timer = eTimer()
-        _connect_timer(self._detail_dwell_timer, self._detail_dwell_fired)
-        _connect_timer(self._detail_epg_retry_timer, self._selected_epg_retry_fired)
-        _connect_timer(self._detail_poll_timer, self._detail_poll)
-        _connect_timer(self._detail_progress_timer, self._detail_progress_tick)
-        _connect_timer(self._summary_scroll_timer, self._summary_scroll_tick)
-        _connect_timer(self._epg_clock_timer, self._epg_clock_tick)
-        _connect_timer(self._preview_dwell_timer, self._preview_dwell_fired)
-        _connect_timer(self._preview_link_timer, self._preview_link_tick)
-        _connect_timer(self._preview_video_timer, self._preview_video_tick)
-        _connect_timer(self._live_active_picon_timer, self._live_active_picon_fired)
-        _connect_timer(self._live_active_picon_poll_timer, self._live_active_picon_poll)
-        _connect_timer(self._live_picon_prefetch_poll_timer, self._live_picon_prefetch_poll)
+        self._live_timer_connections = [
+            _connect_timer(self._detail_dwell_timer, self._detail_dwell_fired),
+            _connect_timer(self._detail_epg_retry_timer, self._selected_epg_retry_fired),
+            _connect_timer(self._detail_poll_timer, self._detail_poll),
+            _connect_timer(self._detail_progress_timer, self._detail_progress_tick),
+            _connect_timer(self._summary_scroll_timer, self._summary_scroll_tick),
+            _connect_timer(self._epg_clock_timer, self._epg_clock_tick),
+            _connect_timer(self._preview_dwell_timer, self._preview_dwell_fired),
+            _connect_timer(self._preview_link_timer, self._preview_link_tick),
+            _connect_timer(self._preview_video_timer, self._preview_video_tick),
+            _connect_timer(self._live_active_picon_timer, self._live_active_picon_fired),
+            _connect_timer(self._live_active_picon_poll_timer, self._live_active_picon_poll),
+            _connect_timer(self._live_picon_prefetch_poll_timer, self._live_picon_prefetch_poll),
+        ]
         if self._bulk_channel_move_enabled:
             self._footer_layout_items = M3U_LIVE_STREAM_FOOTER_ITEMS
             self._footer_layout_alternate_items = M3U_LIVE_CHANNEL_MOVE_FOOTER_ITEMS
@@ -1427,7 +1447,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._preview_fullscreen_surface_hidden = False
         self._preview_fullscreen_ready_at = 0.0
         self._preview_fullscreen_timer = eTimer()
-        _connect_timer(self._preview_fullscreen_timer, self._finish_preview_fullscreen)
+        self._live_timer_connections.append(_connect_timer(self._preview_fullscreen_timer, self._finish_preview_fullscreen))
         self._capture_pre_list_service()
         self._setup_live_widgets(px)
         self['header'].setText('GT IPTV PLAYER PRO  •  {}'.format(localized_upper(_('LIVE TV'))))
@@ -1536,7 +1556,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             self._render_detail_waiting()
 
     def _cancel_preview_fullscreen(self):
-        self._preview_fullscreen_timer.stop()
+        stop_timer(self._preview_fullscreen_timer)
         self._preview_fullscreen_pending = None
         self._fullscreen_active = False
         self._fullscreen_link_snapshot = None
@@ -1552,20 +1572,19 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
     def _show_preview_fullscreen_list(self):
         if not self._preview_fullscreen_surface_hidden or self._closed or self._fullscreen_active or (getattr(self.session, 'current_dialog', None) is not self):
             return
-        if self._preview_service_active and not self._preview_video_timer.isActive():
+        if self._preview_service_active and not self._preview_video_check_active():
             self._resume_preview_pig()
         self._preview_fullscreen_surface_hidden = False
         self.show()
 
     def _finish_preview_fullscreen(self):
-        self._preview_fullscreen_timer.stop()
+        if getattr(self, '_closed', True) is not False:
+            return
+        stop_timer(self._preview_fullscreen_timer)
         pending = self._preview_fullscreen_pending
         if pending is None:
             return
         item, index, reference, recovery, selection_key = pending
-        if self._closed:
-            self._preview_fullscreen_pending = None
-            return
         if getattr(self.session, 'current_dialog', None) is not self or not 0 <= index < len(self._entries) or index != self.selected_index or (self._selection_key(self._entries[index]) != selection_key) or (not self._same_service_reference(self._current_navigation_reference(), reference)):
             self._cancel_preview_fullscreen()
             return
@@ -1883,10 +1902,15 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self['ribbon_next_title'] = Label('')
         self['ribbon_next_time'] = Label('')
         self['preview_frame'] = Pixmap()
+        preview = None
         if VideoWindow is not None:
-            self['preview_video'] = VideoWindow(decoder=0, fb_width=_desktop_size()[0], fb_height=_desktop_size()[1])
-        else:
-            self['preview_video'] = Label('')
+            try:
+                width, height = _desktop_size()
+                preview = VideoWindow(decoder=0, fb_width=width, fb_height=height)
+            except _LIVE_UI_ERRORS as error:
+                log_event('playback', 'Could not initialize the live preview widget', error)
+        self._has_preview_video = preview is not None
+        self['preview_video'] = preview if self._has_preview_video else Label('')
         self['preview_mask'] = Label('')
         self['preview_hint'] = Label(_('SELECT A CHANNEL'))
         self['epg_panel'] = Label('')
@@ -1936,13 +1960,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
 
     @staticmethod
     def _navigation_reference(navigation):
-        getter = getattr(navigation, 'getCurrentlyPlayingServiceReference', None)
-        if getter is None:
-            return None
-        try:
-            return getter()
-        except Exception:
-            return None
+        return navigation_reference(navigation)
 
     def _current_navigation_reference(self):
         return self._navigation_reference(getattr(self.session, 'nav', None))
@@ -1954,6 +1972,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._pre_list_reference_captured = True
 
     def _preview_layout_ready(self):
+        self._preview_video_geometry = None
         self._capture_preview_video_geometry()
         if self._preview_service_active:
             self._resume_preview_pig()
@@ -1961,7 +1980,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             self._show_preview_fallback(_('SELECT A CHANNEL'))
 
     def _capture_preview_video_geometry(self):
-        if VideoWindow is None:
+        if not self._has_preview_video or self._preview_video_geometry is not None:
             return
         try:
             instance = self['preview_video'].instance
@@ -1992,87 +2011,89 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             pass
 
     def _reapply_preview_video_window(self):
-        """Force decoder 0 back into this screen's PIG rectangle."""
-        if VideoWindow is None:
-            return
+        """Restore the decoder plane and report whether a widget can show it."""
+        if not self._has_preview_video:
+            return False
         try:
             video = self['preview_video']
             instance = video.instance
+        except (KeyError,) + _LIVE_UI_ERRORS:
+            return False
+        if instance is None:
+            return False
+        try:
             geometry = self._preview_video_geometry
             if geometry is None:
                 self._capture_preview_video_geometry()
                 geometry = self._preview_video_geometry
             if geometry is None:
-                position = instance.position()
-                size = instance.size()
-                geometry = (int(position.x()), int(position.y()), int(size.width()), int(size.height()))
+                return False
             left, top, width, height = geometry
+            video.show()
             instance.resize(eSize(width, height))
             instance.move(ePoint(left + 1, top))
             instance.move(ePoint(left, top))
-        except Exception:
-            try:
-                video.hide()
-                video.show()
-            except Exception:
-                pass
+            get_position = getattr(instance, 'position', None)
+            get_size = getattr(instance, 'size', None)
+            if callable(get_position) and callable(get_size):
+                position, size = get_position(), get_size()
+                return (position.x(), position.y(), size.width(), size.height()) == geometry
+        except _LIVE_UI_ERRORS:
+            return False
+        return True
 
-    def _preview_video_ready(self):
-        navigation = getattr(self.session, 'nav', None)
-        getter = getattr(navigation, 'getCurrentService', None)
-        try:
-            service = getter() if getter is not None else None
-        except Exception:
-            service = None
-        try:
-            info = service.info() if service is not None else None
-        except Exception:
-            info = None
-        width = -1
-        height = -1
-        if info is not None:
-            try:
-                width = int(info.getInfo(iServiceInformation.sVideoWidth))
-            except Exception:
-                width = -1
-            try:
-                height = int(info.getInfo(iServiceInformation.sVideoHeight))
-            except Exception:
-                height = -1
-        if width <= 0:
-            width = _read_proc_number('/proc/stb/vmpeg/0/xres', 16)
-        if height <= 0:
-            height = _read_proc_number('/proc/stb/vmpeg/0/yres', 16)
-        return width > 0 and height > 0
+    def _show_preview_video(self):
+        if self._reapply_preview_video_window():
+            self._hide_preview_fallback()
+        else:
+            self._show_preview_fallback(_('Live preview is unavailable on this image.'))
 
     def _resume_preview_pig(self):
         if not self._preview_service_active or self._fullscreen_active:
             return
+        if self._preview_video_status:
+            # A receiver can play through VideoWindow even if its driver
+            # exposes only the advancing DVB parser clock.
+            self._show_preview_video()
+        elif self._preview_startup_check is not None:
+            self._show_preview_fallback(_('Please wait'))
+            if self._preview_startup_check.preview_service_type is None:
+                self._reapply_preview_video_window()
+            self._schedule_preview_video_check(LIVE_PREVIEW_VIDEO_INITIAL_MS)
+        else:
+            self._show_preview_fallback(_('Could not open the stream.'))
+
+    def _preview_video_check_active(self):
         try:
-            self['preview_video'].show()
-        except Exception:
-            pass
-        self._preview_video_attempts = 0
-        self._show_preview_fallback(_('Please wait'))
-        self._reapply_preview_video_window()
-        self._preview_video_timer.start(LIVE_PREVIEW_VIDEO_INITIAL_MS, True)
+            return self._preview_video_timer.isActive()
+        except _LIVE_UI_ERRORS:
+            return False
+
+    def _schedule_preview_video_check(self, delay):
+        try:
+            self._preview_video_timer.start(delay, True)
+        except _LIVE_UI_ERRORS as error:
+            log_event('playback', 'Could not schedule the live preview', error)
+            check = self._preview_startup_check
+            if (check is not None and not check.superseded()
+                    and check.poll(force=True, verify_video=False) is True):
+                self._finish_preview_startup(LIVE_VIDEO_UNVERIFIED)
+            else:
+                self._preview_startup_failed()
+
+    def _preview_startup_failed(self):
+        self._preview_video_status = False
+        message = _('Could not open the stream.')
+        self._preview_auto_suspended_key = self._playing_preview_key
+        self._restore_previous_preview(message=message)
 
     def _suspend_preview_pig(self):
-        try:
-            self._preview_video_timer.stop()
-        except Exception:
-            pass
-        if VideoWindow is not None:
+        stop_timer(self._preview_video_timer)
+        if self._has_preview_video:
             try:
                 self._capture_preview_video_geometry()
-                video = self['preview_video']
-                instance = video.instance
-                restore = getattr(instance, 'restoreFullsize', None)
-                if callable(restore):
-                    restore()
                 desktop_width, desktop_height = _desktop_size()
-                instance.resize(eSize(desktop_width, desktop_height))
-                instance.move(ePoint(0, 0))
+                restore_fullscreen_video(self['preview_video'], desktop_width, desktop_height)
             except Exception:
                 pass
         try:
@@ -2081,25 +2102,43 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             pass
 
     def _preview_video_tick(self):
-        if self._closed or self._fullscreen_active or (not self._preview_service_active):
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active or not self._preview_service_active:
             return
-        if VideoWindow is None:
-            self._show_preview_fallback(_('Could not open the stream.'))
+        check = self._preview_startup_check
+        if check is None:
             return
-        current = self._current_navigation_reference()
-        active = self._same_service_reference(current, self._playing_preview_reference)
-        if active:
-            self._reapply_preview_video_window()
+        if check.superseded():
+            self._preview_startup_failed()
+            return
+        wants_fullscreen = self._preview_open_after_start
+        started = check.poll(verify_video=not wants_fullscreen)
+        if started is None:
+            self._schedule_preview_video_check(LIVE_PREVIEW_VIDEO_RETRY_MS)
+            return
+        if not started:
+            self._preview_startup_failed()
+            return
+        self._finish_preview_startup(LIVE_VIDEO_UNVERIFIED if wants_fullscreen else started)
+
+    def _finish_preview_startup(self, started):
+        open_fullscreen = self._preview_open_after_start
+        self._cancel_preview_startup()
+        self._preview_video_status = started
+        if started is LIVE_VIDEO_UNVERIFIED and not open_fullscreen:
+            log_event('playback', 'Live preview started without a readable video-plane clock')
+        if (open_fullscreen and self._entries
+                and self._selection_key(self._entries[self.selected_index]) == self._playing_preview_key):
+            self._open_preview_fullscreen(self._playing_preview_item, self.selected_index,
+                                          self._playing_preview_reference)
+            return
+        if not self._has_preview_video:
+            self._restore_previous_preview()
+            return
+        self._resume_preview_pig()
+        try:
             self._ensure_live_active_picon()
-        if active and self._preview_video_ready():
-            self._hide_preview_fallback()
-            return
-        self._preview_video_attempts += 1
-        if self._preview_video_attempts == LIVE_PREVIEW_VIDEO_ERROR_CHECKS:
-            self._show_preview_fallback(_('Could not open the stream.'))
-        if self._preview_video_attempts < LIVE_PREVIEW_VIDEO_MAX_CHECKS:
-            self._preview_video_timer.start(LIVE_PREVIEW_VIDEO_RETRY_MS, True)
-            return
+        except _LIVE_UI_ERRORS as error:
+            log_event('playback', 'Could not refresh the live preview artwork', error)
 
     def _favorite_stream_list_shown(self):
         if self._closed or self._fullscreen_active:
@@ -2181,7 +2220,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         if (self._preview_service_active
                 and self._same_service_reference(
                     self._current_navigation_reference(), self._playing_preview_reference,
-                ) and not self._preview_video_timer.isActive()):
+                ) and not self._preview_video_check_active()):
             self._resume_preview_pig()
         self.start_epg_clock()
 
@@ -2424,6 +2463,8 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             pass
         item = self._entries[self.selected_index]
         key = self._selection_key(item)
+        if key != self._playing_preview_key:
+            self._preview_open_after_start = False
         if not key:
             self._cancel_preview_resolution(clear_target=True)
             self._show_preview_fallback(_('SELECT A CHANNEL'))
@@ -2482,15 +2523,21 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             timeout = max(3, min(15, int(getattr(self.client, 'timeout', 12))))
         except (TypeError, ValueError, OverflowError):
             timeout = 12
+        try:
+            token = _WorkerToken(min(WORKER_PLAYBACK_LINK_TIMEOUT_SECONDS, timeout + 1))
+        except (RuntimeError, OSError, MemoryError) as error:
+            self._preview_link_failed('preview-token-start', error)
+            set_text_if_changed(self['message'], _('Could not open the stream.'))
+            return
         with self._preview_link_lock:
             if self._preview_link_pending and key == self._preview_target_key:
                 return
             if callable(getattr(self, '_cancel_live_startup', None)) and self._cancel_live_startup(restore_released=True) is False:
                 return
+            self._cancel_preview_startup()
             old_token = self._preview_link_token
             self._preview_generation += 1
             generation = self._preview_generation
-            token = _WorkerToken(min(WORKER_PLAYBACK_LINK_TIMEOUT_SECONDS, timeout + 1))
             self._preview_target_item = item
             self._preview_target_key = key
             self._preview_target_index = int(index)
@@ -2512,11 +2559,17 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 timer.stop()
             except Exception:
                 pass
-        worker = threading.Thread(target=self._resolve_preview_link, args=(generation, item, int(index), key, token))
-        worker.daemon = True
-        worker.start()
+        if not _start_browser_worker(self._resolve_preview_link, (generation, item, int(index), key, token)):
+            self._preview_link_failed('preview-worker-start')
+            return
         self._show_preview_fallback(_('Please wait'))
-        self._preview_link_timer.start(LIVE_PREVIEW_LINK_POLL_MS, True)
+        self._schedule_preview_link_poll()
+
+    def _schedule_preview_link_poll(self):
+        try:
+            self._preview_link_timer.start(LIVE_PREVIEW_LINK_POLL_MS, True)
+        except _LIVE_UI_ERRORS as error:
+            self._preview_link_failed('preview-poll-start', error)
 
     def _resolve_preview_link(self, generation, item, index, key, worker_token=None):
         resolver = getattr(self.client, 'playback_url', None)
@@ -2549,6 +2602,8 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         return context
 
     def _preview_link_tick(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         restart_poll = False
         failed = False
         consumed = None
@@ -2578,7 +2633,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                     self._preview_link_deadline = 0.0
                     consumed = (generation, item, int(index), key, url, request_fullscreen)
         if restart_poll:
-            self._preview_link_timer.start(LIVE_PREVIEW_LINK_POLL_MS, True)
+            self._schedule_preview_link_poll()
             return
         if failed:
             self._preview_link_failed('timeout')
@@ -2589,7 +2644,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         if not url:
             self._preview_link_failed('empty-link')
             return
-        if VideoWindow is None and (not request_fullscreen):
+        if not self._has_preview_video and not request_fullscreen:
             self._preview_link_failed('preview-unavailable')
             return
         try:
@@ -2603,18 +2658,38 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             self._preview_link_failed('navigation-unavailable')
             return
         from .browser_player import reference_service_type
-        self._preview_stream_diag('service-reference', 'outcome=built actual_engine={}'.format(reference_service_type(reference, 4097)))
+        service_type = reference_service_type(reference, 4097)
+        self._preview_stream_diag('service-reference', 'outcome=built actual_engine={}'.format(service_type))
+        self._cancel_preview_startup()
+        check = None
         try:
             from .browser_player import _play_service
-            _play_service(navigation, reference)
+            preview_service_type = service_type if service_type in SUPPORTED_SERVICE_TYPES else None
+            if preview_service_type is not None:
+                # Attach the small surface once the new service reports media.
+                self._suspend_preview_pig()
+            check = LiveTuneCheck(navigation, reference, iServiceInformation,
+                                  preview_service_type=preview_service_type)
+            check.play(_play_service)
         except Exception as error:
+            if check is not None:
+                check.cancel()
             self._preview_link_failed('play-service-error', error)
             return
+        if getattr(self, '_closed', True) is not False or self._preview_generation != generation:
+            check.cancel()
+            return
+        self._preview_startup_check = check
+        self._preview_video_status = False
+        self._preview_open_after_start = bool(request_fullscreen)
         self._preview_stream_diag('play-service', 'outcome=accepted')
         if _is_stalker_client(self.client):
-            self._stop_preview_stream_diag()
-            self._stream_diag_probe = _StalkerStreamProbe(navigation, reference, self._stream_diag_play_id, started_at=self._stream_diag_started_at, phase='preview')
-            self._stream_diag_probe.start()
+            try:
+                self._stop_preview_stream_diag()
+                self._stream_diag_probe = _StalkerStreamProbe(navigation, reference, self._stream_diag_play_id, started_at=self._stream_diag_started_at, phase='preview')
+                self._stream_diag_probe.start()
+            except _LIVE_UI_ERRORS as error:
+                log_event('playback', 'Could not start preview diagnostics', error)
         self._pre_list_restored = False
         self._preview_auto_suspended_key = ''
         self._playing_preview_item = item
@@ -2627,17 +2702,16 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         arm_startup = getattr(self, '_arm_live_startup', None)
         if callable(arm_startup):
             arm_startup()
-        if not request_fullscreen:
-            self._schedule_live_active_picon(item, key)
         with self._preview_link_lock:
             self._preview_fullscreen_requested = False
-        from .browser_player import reference_service_type
-        _debug('live preview started selected={} engine={} reason={}'.format(_debug_identifier(key), reference_service_type(reference, 4097), 'ok_fullscreen' if request_fullscreen else 'ok_mini_tv'))
-        if request_fullscreen:
-            self._open_preview_fullscreen(item, index, reference)
-            return
-        self._schedule_selected_detail()
         self._resume_preview_pig()
+        _debug('live preview started selected={} engine={} reason={}'.format(_debug_identifier(key), service_type, 'ok_fullscreen' if request_fullscreen else 'ok_mini_tv'))
+        if not request_fullscreen and self._preview_startup_check is check:
+            try:
+                self._schedule_selected_detail()
+                self._schedule_live_active_picon(item, key)
+            except _LIVE_UI_ERRORS as error:
+                log_event('playback', 'Could not schedule live preview details', error)
 
     def _preview_link_failed(self, reason='unavailable', error=None):
         self._preview_stream_diag('start-failed', 'reason={} error_type={}'.format(reason, error.__class__.__name__ if error is not None else 'none'))
@@ -2737,11 +2811,14 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                                 expected_epg_revision=None):
         """Commit a completed component independently of the current row."""
         stream_id = str(stream_id or '')
-        if not stream_id:
+        lock = getattr(self, '_detail_store_lock', None)
+        if not stream_id or lock is None:
             return False
         now_mono = time.monotonic()
         now_wall = time.time()
-        with self._detail_store_lock:
+        with lock:
+            if getattr(self, '_closed', True) is not False:
+                return False
             if expected_epoch is not None and expected_epoch != self._detail_store_epoch:
                 return False
             if expected_epg_revision is not None and expected_epg_revision is not self._m3u_epg_revision:
@@ -2832,14 +2909,15 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
 
     def _publish_detail_component(self, generation, stream_id, component, value, store_epoch=None,
                                   epg_revision=None):
-        if self._closed:
+        lock = getattr(self, '_detail_results_lock', None)
+        if lock is None or getattr(self, '_closed', True) is not False:
             return
         stored = self._store_detail_component(stream_id, component, value, expected_epoch=store_epoch,
                                               expected_epg_revision=epg_revision)
         if not stored:
             return
-        with self._detail_results_lock:
-            if generation == self._detail_generation:
+        with lock:
+            if getattr(self, '_closed', True) is False and generation == self._detail_generation:
                 self._detail_results.setdefault(generation, []).append((str(stream_id or ''), component, value))
 
     def _visible_detail_page(self):
@@ -2886,7 +2964,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._detail_picon_loaded_at = time.monotonic() if self._detail_picon_path else 0.0
         if self._preview_epg_events:
             self._render_selected_epg(self._preview_epg_events)
-            self._detail_progress_timer.start(LIVE_DETAIL_PROGRESS_INTERVAL_MS, True)
+            self._start_epg_timer(self._detail_progress_timer, LIVE_DETAIL_PROGRESS_INTERVAL_MS)
         elif (cached.get('epg_checked') or self._provider_epg_loader() is None
                 or (_is_m3u_client(self.client) and self._m3u_epg_revision is None)):
             self._render_selected_epg([])
@@ -2919,8 +2997,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             if (self._m3u_epg_revision is not None and not self._preview_link_pending
                     and not self._detail_deadline and not self._detail_state_active(self._detail_foreground_state)
                     and self._pending_m3u_page_epg(page_key[1])):
-                self._detail_deadline = time.monotonic() + LIVE_PAGE_EPG_DWELL_MS / 1000.0
-                self._detail_dwell_timer.start(LIVE_PAGE_EPG_DWELL_MS, True)
+                self._schedule_detail_dwell(LIVE_PAGE_EPG_DWELL_MS)
             return
         if cached.get('epg_checked'):
             if not cached.get('events'):
@@ -2930,9 +3007,22 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             return
         # Load the side guide only after the highlight settles on one channel.
         detail_dwell_ms = 550
-        self._detail_deadline = time.monotonic() + detail_dwell_ms / 1000.0
-        self._detail_dwell_timer.start(detail_dwell_ms, True)
+        self._schedule_detail_dwell(detail_dwell_ms)
         _debug('page detail dwell scheduled page={} selected={} delay_ms={}'.format(page_key[0], key, detail_dwell_ms))
+
+    @staticmethod
+    def _start_epg_timer(timer, delay):
+        try:
+            timer.start(delay, True)
+        except _LIVE_UI_ERRORS as error:
+            log_event('epg', 'Could not schedule the live guide', error)
+            return False
+        return True
+
+    def _schedule_detail_dwell(self, delay):
+        self._detail_deadline = time.monotonic() + delay / 1000.0
+        if not self._start_epg_timer(self._detail_dwell_timer, delay):
+            self._detail_deadline = 0.0
 
     @staticmethod
     def _detail_state_active(state):
@@ -2996,25 +3086,34 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             retry_at = now + LIVE_DETAIL_EMPTY_RETRY_SECONDS
         self._detail_epg_retry_key = key
         self._detail_epg_retry_deadline = retry_at + 0.1
+        delay = max(100, int((self._detail_epg_retry_deadline - now) * 1000))
+        if not self._start_epg_timer(self._detail_epg_retry_timer, delay):
+            self._detail_epg_retry_key = ''
+            self._detail_epg_retry_deadline = 0.0
+            return
         self._detail_epg_retry_count += 1
-        self._detail_epg_retry_timer.start(max(100, int((self._detail_epg_retry_deadline - now) * 1000)), True)
-        log_event('programme_art', 'stage=epg outcome=retry-scheduled attempt={} delay_ms={}'.format(self._detail_epg_retry_count, int((self._detail_epg_retry_deadline - now) * 1000)))
+        log_event('programme_art', 'stage=epg outcome=retry-scheduled attempt={} delay_ms={}'.format(self._detail_epg_retry_count, delay))
 
     def _selected_epg_retry_fired(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         key = self._detail_epg_retry_key
         self._detail_epg_retry_key = ''
         self._detail_epg_retry_deadline = 0.0
-        if self._closed or self._fullscreen_active or getattr(self, '_live_modal_active', False) or (key != self._detail_selection_key) or (not self._selected_detail_preview_ready(key)):
+        if self._fullscreen_active or getattr(self, '_live_modal_active', False) or (key != self._detail_selection_key) or (not self._selected_detail_preview_ready(key)):
             return
         self._schedule_selected_detail()
 
     def _detail_dwell_fired(self):
-        if self._closed or self._fullscreen_active or self._loading or self._live_modal_active or self._preview_link_pending or not self._entries:
+        if getattr(self, '_closed', True) is not False:
+            return
+        if self._fullscreen_active or self._loading or self._live_modal_active or self._preview_link_pending or not self._entries:
             self._detail_deadline = 0.0
             return
         remaining = self._detail_deadline - time.monotonic()
         if remaining > 0.01:
-            self._detail_dwell_timer.start(max(10, int(round(remaining * 1000))), True)
+            if not self._start_epg_timer(self._detail_dwell_timer, max(10, int(round(remaining * 1000)))):
+                self._detail_deadline = 0.0
             return
         self._detail_deadline = 0.0
         page_key = self._visible_detail_page()[0]
@@ -3035,26 +3134,13 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             elapsed_ms = max(0, int(round((now - started_at) * 1000))) if started_at > 0.0 else 0
             quiet_remaining = STALKER_LIVE_EPG_QUIET_MS - elapsed_ms
             if quiet_remaining > 0:
-                delay_ms = max(10, int(quiet_remaining))
-                self._detail_deadline = now + delay_ms / 1000.0
-                self._detail_dwell_timer.start(delay_ms, True)
+                self._schedule_detail_dwell(max(10, int(quiet_remaining)))
                 return
         cached = self._detail_store_snapshot(stream_id, item=selected)
         if cached.get('epg_checked') or self._provider_epg_loader() is None:
             return
-        generation = self._detail_generation
-        store_epoch = self._detail_store_epoch
-        event = threading.Event()
-        token = _WorkerToken(LIVE_DETAIL_EPG_TIMEOUT_SECONDS)
-        self._detail_foreground_state = {
-            'generation': generation, 'stream_id': stream_id,
-            'events': {'events': event}, 'tokens': {'events': token},
-        }
-        worker = threading.Thread(target=self._load_selected_epg_worker, args=(generation, stream_id, event, store_epoch, token))
-        worker.daemon = True
-        worker.start()
-        self._detail_poll_timer.start(75, True)
-        _debug('selected EPG started page={} selected={}'.format(page_key[0], stream_id))
+        if self._start_foreground_epg(self._load_selected_epg_worker, (stream_id,), stream_id=stream_id):
+            _debug('selected EPG started page={} selected={}'.format(page_key[0], stream_id))
 
     def _start_m3u_page_epg(self, stream_ids):
         loader = self._provider_epg_loader()
@@ -3066,28 +3152,38 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             return
         previous = self._m3u_page_epg_worker
         if previous is not None and previous.is_alive():
-            self._detail_deadline = time.monotonic() + LIVE_PAGE_EPG_DWELL_MS / 1000.0
-            self._detail_dwell_timer.start(LIVE_PAGE_EPG_DWELL_MS, True)
+            self._schedule_detail_dwell(LIVE_PAGE_EPG_DWELL_MS)
             return
+        self._m3u_page_epg_worker = self._start_foreground_epg(self._load_m3u_page_epg, (revision, pending, loader))
+
+    def _start_foreground_epg(self, target, args, stream_id=''):
         generation = self._detail_generation
-        event = threading.Event()
-        token = _WorkerToken(LIVE_DETAIL_EPG_TIMEOUT_SECONDS)
-        self._detail_foreground_state = {
-            'generation': generation, 'page_epg': True,
-            'events': {'events': event}, 'tokens': {'events': token},
-        }
-        worker = threading.Thread(target=self._load_m3u_page_epg, daemon=True,
-                                  args=(generation, revision, pending, loader, event,
-                                        self._detail_store_epoch, token))
-        self._m3u_page_epg_worker = worker
+        token = None
         try:
+            event = threading.Event()
+            token = _WorkerToken(LIVE_DETAIL_EPG_TIMEOUT_SECONDS)
+            worker = threading.Thread(target=target, daemon=True,
+                                      args=(generation, *args, event, self._detail_store_epoch, token))
+            self._detail_foreground_state = {
+                'generation': generation, 'page_epg': not stream_id, 'stream_id': stream_id,
+                'events': {'events': event}, 'tokens': {'events': token},
+            }
             worker.start()
-        except (OSError, RuntimeError):
-            token.cancel()
-            self._detail_foreground_state = None
-            self._m3u_page_epg_worker = None
-            return
-        self._detail_poll_timer.start(75, True)
+        except _LIVE_UI_ERRORS as error:
+            _cancel_worker_token(token)
+            self._discard_failed_detail_poll()
+            log_event('epg', 'Could not start the live guide worker', error)
+            return None
+        if not self._start_epg_timer(self._detail_poll_timer, 75):
+            self._discard_failed_detail_poll()
+        return worker
+
+    def _discard_failed_detail_poll(self):
+        state, self._detail_foreground_state = self._detail_foreground_state, None
+        self._cancel_detail_state(state)
+        with self._detail_results_lock:
+            self._detail_results.pop(self._detail_generation, None)
+            self._detail_generation += 1
 
     def _load_m3u_page_epg(self, generation, revision, stream_ids, loader, event, store_epoch, token):
         """Read the visible channels from the local XMLTV index in page order."""
@@ -3114,7 +3210,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         return loader if callable(loader) else None
 
     def _selected_detail_preview_ready(self, stream_id):
-        if VideoWindow is None or self._closed or self._fullscreen_active or (not self._preview_service_active) or (str(stream_id or '') != self._playing_preview_key):
+        if not self._has_preview_video or self._closed or self._fullscreen_active or (not self._preview_service_active) or (str(stream_id or '') != self._playing_preview_key):
             return False
         return self._same_service_reference(self._current_navigation_reference(), self._playing_preview_reference)
 
@@ -3237,8 +3333,8 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
 
             def loaded(success, row=row_index, current=slot, owner=generation):
                 widget = 'stream_picon_{}'.format(row)
-                if (owner != self._live_row_picon_generation or slots.get(row) is not current
-                        or self._closed or self._fullscreen_active):
+                if (getattr(self, '_closed', True) is not False or self._fullscreen_active
+                        or owner != self._live_row_picon_generation or slots.get(row) is not current):
                     return
                 current['state'] = 'ready' if success else 'failed'
                 current['retry_at'] = 0 if success else time.monotonic() + 1
@@ -3261,11 +3357,14 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
 
     def _cancel_live_picon_prefetch(self, clear_render=False):
         """Cancel the bounded category queue without touching disk cache."""
+        lock = getattr(self, '_live_picon_prefetch_lock', None)
+        if lock is None:
+            return
         try:
             self._live_picon_prefetch_poll_timer.stop()
         except Exception:
             pass
-        with self._live_picon_prefetch_lock:
+        with lock:
             self._live_picon_prefetch_generation += 1
             tokens = tuple(self._live_picon_prefetch_tokens.values())
             self._live_picon_prefetch_queue.clear()
@@ -3350,36 +3449,43 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._refresh_live_visible_picons(page_start=page_start, page_items=visible_items)
 
     def _start_live_picon_prefetch_workers(self, generation=None):
-        threads = []
-        with self._live_picon_prefetch_lock:
+        if getattr(self, '_closed', True) is not False:
+            return
+        lock = self._live_picon_prefetch_lock
+        worker_counts = self._live_picon_prefetch_worker_counts
+        with lock:
             current = self._live_picon_prefetch_generation
             generation = current if generation is None else int(generation)
             if generation != current or not self._live_picon_prefetch_queue:
                 return
-            active = int(self._live_picon_prefetch_worker_counts.get(generation, 0))
+            active = worker_counts.get(generation, 0)
             count = min(LIVE_PICON_PREFETCH_WORKERS - active, len(self._live_picon_prefetch_queue))
             if count <= 0:
                 return
-            self._live_picon_prefetch_worker_counts[generation] = active + count
-            for unused_index in range(count):
-                threads.append(threading.Thread(target=self._live_picon_prefetch_worker, args=(generation,)))
-        for worker in threads:
-            worker.daemon = True
-            try:
-                worker.start()
-            except Exception:
-                with self._live_picon_prefetch_lock:
-                    active = int(self._live_picon_prefetch_worker_counts.get(generation, 0))
-                    if active <= 1:
-                        self._live_picon_prefetch_worker_counts.pop(generation, None)
-                    else:
-                        self._live_picon_prefetch_worker_counts[generation] = active - 1
+            worker_counts[generation] = active + count
+        # Workers retain the queue lock and accounting even after Enigma2
+        # destroys the Screen's attributes. Only publish while it is open.
+        args = (generation, lock, worker_counts, self._live_picon_prefetch_tokens, self.client)
+        for unused_index in range(count):
+            if not _start_browser_worker(self._live_picon_prefetch_worker, args):
+                self._release_live_picon_worker(generation, lock, worker_counts)
 
-    def _live_picon_prefetch_worker(self, generation):
+    @staticmethod
+    def _release_live_picon_worker(generation, lock, worker_counts):
+        with lock:
+            active = worker_counts.get(generation, 0)
+            if active <= 1:
+                worker_counts.pop(generation, None)
+            else:
+                worker_counts[generation] = active - 1
+
+    def _live_picon_prefetch_worker(self, generation, lock, worker_counts, tokens, client):
         try:
             while True:
-                with self._live_picon_prefetch_lock:
-                    if generation != self._live_picon_prefetch_generation or self._closed or self._fullscreen_active or getattr(self, '_live_modal_active', False) or (not self._live_picon_prefetch_queue):
+                with lock:
+                    if (getattr(self, '_closed', True) is not False or generation != self._live_picon_prefetch_generation
+                            or self._fullscreen_active or getattr(self, '_live_modal_active', False)
+                            or not self._live_picon_prefetch_queue):
                         return
                     key = self._live_picon_prefetch_queue.popleft()
                     job = self._live_picon_prefetch_jobs.pop(key, None)
@@ -3388,36 +3494,32 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                     item, store_epoch = job
                     owner = (generation, key)
                     token = _WorkerToken(max(3, LIVE_PICON_DOWNLOAD_TIMEOUT + 2))
-                    self._live_picon_prefetch_tokens[owner] = token
+                    tokens[owner] = token
                 path = ''
                 try:
-                    path = self._load_detail_picon_path(item, token)
+                    path = _load_live_picon_path(client, item, worker_token=token)
                 except _WorkerCancelled:
                     pass
                 except Exception:
-                    url = _live_picon_url(self.client, item)
-                    if url and token.active():
-                        _mark_picon_failure(url)
+                    if token.active():
+                        url = _live_picon_url(client, item)
+                        if url:
+                            _mark_picon_failure(url)
                 finally:
-                    with self._live_picon_prefetch_lock:
-                        active = self._live_picon_prefetch_tokens
-                        if active.get(owner) is token:
-                            del active[owner]
-                            if (token.active() and generation == self._live_picon_prefetch_generation
-                                    and not self._closed and not self._fullscreen_active
+                    with lock:
+                        if tokens.get(owner) is token:
+                            del tokens[owner]
+                            if (getattr(self, '_closed', True) is False and token.active()
+                                    and generation == self._live_picon_prefetch_generation and not self._fullscreen_active
                                     and not getattr(self, '_live_modal_active', False)):
                                 self._store_detail_component(key, 'picon_path', path, expected_epoch=store_epoch)
                                 self._live_picon_prefetch_completed.add(key)
         finally:
-            with self._live_picon_prefetch_lock:
-                active = int(self._live_picon_prefetch_worker_counts.get(generation, 0))
-                if active <= 1:
-                    self._live_picon_prefetch_worker_counts.pop(generation, None)
-                else:
-                    self._live_picon_prefetch_worker_counts[generation] = active - 1
+            self._release_live_picon_worker(generation, lock, worker_counts)
 
     def _live_picon_prefetch_poll(self):
-        if self._closed or self._fullscreen_active or getattr(self, '_live_modal_active', False):
+        if (getattr(self, '_closed', True) is not False or self._fullscreen_active
+                or getattr(self, '_live_modal_active', False)):
             return
         with self._live_picon_prefetch_lock:
             generation = self._live_picon_prefetch_generation
@@ -3443,10 +3545,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
 
     def _cancel_live_active_picon_fetch(self, clear_target=False):
         for timer in (self._live_active_picon_timer, self._live_active_picon_poll_timer):
-            try:
-                timer.stop()
-            except Exception:
-                pass
+            stop_timer(timer)
         self._live_active_picon_fetch_generation += 1
         state = self._live_active_picon_fetch_state
         self._live_active_picon_fetch_state = None
@@ -3456,6 +3555,13 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         if clear_target:
             self._live_active_picon_fetch_item = None
             self._live_active_picon_fetch_key = ''
+
+    def _arm_live_active_picon(self, timer, delay_ms):
+        if start_timer(timer, delay_ms):
+            return True
+        self._cancel_live_active_picon_fetch()
+        self._live_active_picon_fetch_deadline = time.monotonic() + LIVE_DETAIL_EMPTY_RETRY_SECONDS
+        return False
 
     def _schedule_live_active_picon(self, item, key):
         """Queue artwork only for the exact channel opened with OK."""
@@ -3479,7 +3585,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             return
         delay_ms = _live_detail_dwell_ms(self.client)
         self._live_active_picon_fetch_deadline = time.monotonic() + delay_ms / 1000.0
-        self._live_active_picon_timer.start(delay_ms, True)
+        self._arm_live_active_picon(self._live_active_picon_timer, delay_ms)
 
     def _defer_live_active_picon_failure(self, item):
         url = _live_picon_url(self.client, item)
@@ -3488,8 +3594,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             return False
         delay_ms = max(1000, int(math.ceil(remaining * 1000.0)))
         self._live_active_picon_fetch_deadline = time.monotonic() + delay_ms / 1000.0
-        self._live_active_picon_timer.start(delay_ms, True)
-        return True
+        return self._arm_live_active_picon(self._live_active_picon_timer, delay_ms)
 
     def _ensure_live_active_picon(self):
         """Recover deferred exact-reference activation without row input."""
@@ -3528,7 +3633,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         return False
 
     def _live_active_picon_fired(self):
-        if self._closed or self._fullscreen_active:
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
             return
         item = self._live_active_picon_fetch_item
         key = str(self._live_active_picon_fetch_key or '')
@@ -3544,7 +3649,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 quiet_remaining = STALKER_LIVE_PICON_QUIET_MS - max(0, int(round((now - started_at) * 1000)))
                 remaining = max(remaining, quiet_remaining / 1000.0)
         if remaining > 0.01:
-            self._live_active_picon_timer.start(max(10, int(round(remaining * 1000))), True)
+            self._arm_live_active_picon(self._live_active_picon_timer, max(10, int(round(remaining * 1000))))
             return
         cached = self._detail_store_snapshot(key, item=item, picon_only=True)
         if cached.get('picon_checked'):
@@ -3553,33 +3658,41 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             self._refresh_live_active_picon(force=True)
             return
         generation = self._live_active_picon_fetch_generation
-        event = threading.Event()
-        token = _WorkerToken(max(3, LIVE_PICON_DOWNLOAD_TIMEOUT + 1))
-        self._live_active_picon_fetch_state = {'generation': generation, 'stream_id': key, 'event': event, 'token': token}
-        worker = threading.Thread(target=self._load_live_active_picon_worker, args=(generation, key, item, event, self._detail_store_epoch, token))
-        worker.daemon = True
-        worker.start()
-        self._live_active_picon_poll_timer.start(75, True)
-
-    def _load_live_active_picon_worker(self, generation, stream_id, item, worker_event, store_epoch=None, worker_token=None):
         try:
-            path = self._load_detail_picon_path(item, worker_token)
-            if worker_token is not None:
-                worker_token.check()
-            if generation != self._live_active_picon_fetch_generation:
-                return
-            self._store_detail_component(stream_id, 'picon_path', path, expected_epoch=store_epoch)
+            event = threading.Event()
+            token = _WorkerToken(max(3, LIVE_PICON_DOWNLOAD_TIMEOUT + 1))
+            self._live_active_picon_fetch_state = {'generation': generation, 'stream_id': key, 'event': event, 'token': token}
+        except _LIVE_UI_ERRORS as error:
+            self._live_active_picon_fetch_deadline = now + LIVE_DETAIL_EMPTY_RETRY_SECONDS
+            log_event('playback', 'Could not prepare live preview artwork', error)
+            return
+        args = (generation, key, item, event, self._detail_store_epoch, token,
+                self._live_picon_prefetch_lock, self.client)
+        if not _start_browser_worker(self._load_live_active_picon_worker, args):
+            self._cancel_live_active_picon_fetch()
+            self._live_active_picon_fetch_deadline = now + LIVE_DETAIL_EMPTY_RETRY_SECONDS
+            return
+        self._arm_live_active_picon(self._live_active_picon_poll_timer, 75)
+
+    def _load_live_active_picon_worker(self, generation, stream_id, item, worker_event, store_epoch, worker_token, lock, client):
+        try:
+            path = _load_live_picon_path(client, item, worker_token=worker_token)
+            with lock:
+                if (getattr(self, '_closed', True) is False and worker_token.active()
+                        and generation == self._live_active_picon_fetch_generation):
+                    self._store_detail_component(stream_id, 'picon_path', path, expected_epoch=store_epoch)
         except _WorkerCancelled:
             pass
         except Exception:
-            url = _live_picon_url(self.client, item)
-            if url:
-                _mark_picon_failure(url)
+            if worker_token.active():
+                url = _live_picon_url(client, item)
+                if url:
+                    _mark_picon_failure(url)
         finally:
             worker_event.set()
 
     def _live_active_picon_poll(self):
-        if self._closed or self._fullscreen_active:
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
             return
         state = self._live_active_picon_fetch_state
         if state is None:
@@ -3593,14 +3706,14 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 token.cancel()
                 timed_out = True
             else:
-                self._live_active_picon_poll_timer.start(75, True)
+                self._arm_live_active_picon(self._live_active_picon_poll_timer, 75)
                 return
         if generation != self._live_active_picon_fetch_generation:
             self._live_active_picon_fetch_state = None
             return
         key = str(state.get('stream_id', '') or '')
         if not self._selected_detail_preview_ready(key):
-            can_settle_reference = bool(not timed_out and (event is None or event.is_set()) and (VideoWindow is not None) and getattr(self, '_preview_service_active', False) and (key == str(getattr(self, '_playing_preview_key', '') or '')) and (getattr(self, '_playing_preview_reference', None) is not None))
+            can_settle_reference = bool(not timed_out and (event is None or event.is_set()) and self._has_preview_video and getattr(self, '_preview_service_active', False) and (key == str(getattr(self, '_playing_preview_key', '') or '')) and (getattr(self, '_playing_preview_reference', None) is not None))
             if can_settle_reference:
                 now = time.monotonic()
                 settle_deadline = float(state.get('reference_settle_deadline', 0.0) or 0.0)
@@ -3609,7 +3722,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                     settle_deadline = now + settle_seconds
                     state['reference_settle_deadline'] = settle_deadline
                 if now < settle_deadline:
-                    self._live_active_picon_poll_timer.start(75, True)
+                    self._arm_live_active_picon(self._live_active_picon_poll_timer, 75)
                     return
             self._live_active_picon_fetch_state = None
             return
@@ -3634,7 +3747,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             worker_event.set()
 
     def _detail_poll(self):
-        if self._closed or self._fullscreen_active:
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
             return
         generation = self._detail_generation
         state = self._detail_foreground_state
@@ -3666,7 +3779,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 self._preview_epg_loaded_at = time.time()
                 self._render_selected_epg(self._preview_epg_events)
                 if self._preview_epg_events:
-                    self._detail_progress_timer.start(LIVE_DETAIL_PROGRESS_INTERVAL_MS, True)
+                    self._start_epg_timer(self._detail_progress_timer, LIVE_DETAIL_PROGRESS_INTERVAL_MS)
                 elif not page_epg:
                     self._schedule_selected_epg_retry(stream_id)
             elif component == 'picon_path':
@@ -3675,7 +3788,8 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 self._detail_picon_loaded_at = time.monotonic() if self._detail_picon_path else 0.0
                 self._refresh_live_active_picon(force=True)
         if worker_active:
-            self._detail_poll_timer.start(75, True)
+            if not self._start_epg_timer(self._detail_poll_timer, 75):
+                self._discard_failed_detail_poll()
         elif worker_finished:
             self._detail_foreground_state = None
 
@@ -3694,7 +3808,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         return []
 
     def _detail_progress_tick(self):
-        if self._closed or self._fullscreen_active:
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
             return
         window = self._detail_window()
         if not window:
@@ -3702,14 +3816,14 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             return
         if _epg_event_starts_in_future(window[0]):
             self._clear_epg_progress()
-            self._detail_progress_timer.start(LIVE_DETAIL_PROGRESS_INTERVAL_MS, True)
+            self._start_epg_timer(self._detail_progress_timer, LIVE_DETAIL_PROGRESS_INTERVAL_MS)
             return
         if window[0] is not self._preview_epg_events[0]:
             self._preview_epg_events = window
             self._render_selected_epg(window)
         else:
             self._set_epg_progress(window[0])
-        self._detail_progress_timer.start(LIVE_DETAIL_PROGRESS_INTERVAL_MS, True)
+        self._start_epg_timer(self._detail_progress_timer, LIVE_DETAIL_PROGRESS_INTERVAL_MS)
 
     def _render_detail_waiting(self):
         self._schedule_programme_poster()
@@ -3887,6 +4001,8 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             self._live_active_picon_widget_owners[widget_name] = generation
 
             def loaded(success):
+                if getattr(self, '_closed', True) is not False:
+                    return
                 if generation != self._live_active_picon_generation or signature != self._live_active_picon_signature:
                     if widget_name not in self._live_active_picon_widget_owners:
                         try:
@@ -3894,7 +4010,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                         except Exception:
                             pass
                     return
-                if getattr(self, '_closed', False) or self._fullscreen_active or signature != self._live_active_picon_target():
+                if self._fullscreen_active or signature != self._live_active_picon_target():
                     try:
                         self[widget_name].hide()
                     except Exception:
@@ -3949,29 +4065,41 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         return changed
 
     def start_epg_clock(self):
-        if self._closed or self._fullscreen_active:
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
             return
         self._update_epg_clock(force=True)
-        self._epg_clock_timer.start(1000, True)
+        self._schedule_epg_clock()
+
+    def _schedule_epg_clock(self):
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
+            return
+        try:
+            self._epg_clock_timer.start(1000, True)
+        except _LIVE_UI_ERRORS as error:
+            log_event('epg', 'Could not schedule the live guide clock', error)
 
     def _epg_clock_tick(self):
-        if self._closed or self._fullscreen_active:
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
             return
-        install_ready_live_art(self)
-        clock_changed = self._update_epg_clock()
-        if _is_m3u_client(self.client) and (self._update_m3u_epg_revision() or clock_changed):
-            self._schedule_selected_detail()
-        epg_icons_changed = self._sync_m3u_epg_picon_queue()
-        if clock_changed or epg_icons_changed:
-            # Retry missing artwork when the current page stays open.
-            self._queue_live_category_picons()
-        else:
-            now = time.monotonic()
-            if any(slot['state'] == 'failed' and now >= slot.get('retry_at', 0)
-                   for slot in getattr(self, '_live_row_picon_slots', {}).values()):
-                self._refresh_live_visible_picons()
-        self._schedule_programme_poster()
-        self._epg_clock_timer.start(1000, True)
+        try:
+            install_ready_live_art(self)
+            clock_changed = self._update_epg_clock()
+            if _is_m3u_client(self.client) and (self._update_m3u_epg_revision() or clock_changed):
+                self._schedule_selected_detail()
+            epg_icons_changed = self._sync_m3u_epg_picon_queue()
+            if clock_changed or epg_icons_changed:
+                # Retry missing artwork when the current page stays open.
+                self._queue_live_category_picons()
+            else:
+                now = time.monotonic()
+                if any(slot['state'] == 'failed' and now >= slot.get('retry_at', 0)
+                       for slot in getattr(self, '_live_row_picon_slots', {}).values()):
+                    self._refresh_live_visible_picons()
+            self._schedule_programme_poster()
+        except _LIVE_UI_ERRORS as error:
+            log_event('epg', 'Could not refresh the live guide', error)
+            return
+        self._schedule_epg_clock()
 
     def _clear_epg_progress(self):
         set_text_if_changed(self['epg_progress'], '')
@@ -4011,7 +4139,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         selection_changed = selection_key != self._summary_selection_key
         if not force and (not text_changed) and (not selection_changed):
             return rendered
-        self._summary_scroll_timer.stop()
+        stop_timer(self._summary_scroll_timer)
         self._summary_text = rendered
         self._summary_selection_key = selection_key
         if text_changed or force:
@@ -4019,7 +4147,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._summary_line_offset = 0
         self._render_summary_window()
         if len(self._summary_lines) > self._summary_visible_lines:
-            self._summary_scroll_timer.start(3500, True)
+            self._start_epg_timer(self._summary_scroll_timer, 3500)
         return rendered
 
     def _render_summary_window(self):
@@ -4030,7 +4158,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._refresh_summary_scroll_indicator()
 
     def _summary_scroll_tick(self):
-        if self._closed or self._fullscreen_active:
+        if getattr(self, '_closed', True) is not False or self._fullscreen_active:
             return
         last = max(0, len(self._summary_lines) - self._summary_visible_lines)
         if not last:
@@ -4042,7 +4170,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             self._summary_line_offset += 1
             delay = 4500 if self._summary_line_offset == last else 3500
         self._render_summary_window()
-        self._summary_scroll_timer.start(delay, True)
+        self._start_epg_timer(self._summary_scroll_timer, delay)
 
     def _refresh_summary_scroll_indicator(self):
         if self._closed or self._fullscreen_active:
@@ -4093,6 +4221,8 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         return {'stream_id': stream_id, 'events': list(selected.get('events', ())), 'picon_path': artwork_path(selected.get('picon_path', '') or ''), 'weather_forecast': self._weather_forecast_snapshot, 'captured_at': time.time(), 'channels': channels}
 
     def open_selected(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if self._channel_move is not None:
             if self._bulk_channel_move_enabled:
                 self._place_bulk_channels()
@@ -4104,18 +4234,15 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         item = self._entries[self.selected_index]
         key = self._selection_key(item)
         current = self._current_navigation_reference()
-        if self._preview_service_active and key == self._playing_preview_key and self._same_service_reference(current, self._playing_preview_reference):
-            self._open_preview_fullscreen(item, self.selected_index, self._playing_preview_reference)
-            return
-        if VideoWindow is not None and self._preview_service_active and (key == self._playing_preview_key):
-            started_at = float(self._preview_service_started_at or 0.0)
-            settle_seconds = (LIVE_PREVIEW_VIDEO_INITIAL_MS + LIVE_PREVIEW_VIDEO_MAX_CHECKS * LIVE_PREVIEW_VIDEO_RETRY_MS) / 1000.0
-            if started_at <= 0.0 or time.monotonic() - started_at <= settle_seconds:
+        if self._preview_service_active and key == self._playing_preview_key:
+            if self._preview_video_status and self._same_service_reference(current, self._playing_preview_reference):
+                self._open_preview_fullscreen(item, self.selected_index, self._playing_preview_reference)
+                return
+            if self._preview_startup_check is not None:
+                self._preview_open_after_start = True
                 self['message'].setText(_('Please wait'))
                 self._resume_preview_pig()
                 return
-            self._open_preview_fullscreen(item, self.selected_index, self._playing_preview_reference)
-            return
         with self._preview_link_lock:
             same_request_pending = bool(self._preview_link_pending and key == self._preview_target_key)
         if same_request_pending:
@@ -4126,7 +4253,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         except Exception:
             pass
         self._preview_auto_suspended_key = ''
-        self._begin_preview_link(item, self.selected_index, request_fullscreen=VideoWindow is None)
+        self._begin_preview_link(item, self.selected_index, request_fullscreen=not self._has_preview_video)
 
     def _open_preview_fullscreen(self, item, index, reference):
         if self._closed or self._fullscreen_active:
@@ -4134,22 +4261,10 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         recovery = getattr(self, '_live_startup_recovery', None)
         if recovery is not None and recovery.busy:
             return
-        current = self._current_navigation_reference()
-        if not self._same_service_reference(current, reference):
-            self._restore_pre_list_service()
-            if self._preview_service_active and VideoWindow is None:
-                self._relinquish_hidden_preview(self._selection_key(item))
-            if VideoWindow is None:
-                message = _('Could not open the stream.')
-                self['message'].setText(message)
-                self._show_preview_fallback(message)
-                return
-            if self._preview_service_active:
-                message = _('Could not open the stream.')
-                self['message'].setText(message)
-                self._show_preview_fallback(message)
-                return
-            self._begin_preview_link(item, index, request_fullscreen=False)
+        navigation = getattr(self.session, 'nav', None)
+        if navigation_matches(navigation, reference) is not True:
+            self._preview_auto_suspended_key = self._selection_key(item)
+            self._restore_previous_preview(message=_('Could not open the stream.'))
             return
         self._fullscreen_link_snapshot = self._snapshot_for_selected(item)
         self._cancel_preview_resolution(clear_target=True)
@@ -4178,7 +4293,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._fullscreen_active = True
         self._stop_preview_stream_diag()
         instance = getattr(self, 'instance', None)
-        if VideoWindow is not None and bool(getattr(self, 'shown', False)) and callable(getattr(instance, 'hide', None)) and callable(getattr(instance, 'show', None)):
+        if self._has_preview_video and bool(getattr(self, 'shown', False)) and callable(getattr(instance, 'hide', None)) and callable(getattr(instance, 'show', None)):
             self._fullscreen_osd_trace = {'id': uuid.uuid4().hex[:8], 'started': time.monotonic(), 'count': 0}
             _trace_fullscreen_osd(self, 'list-handoff-begin')
             self._preview_fullscreen_pending = (item, int(index), reference, recovery, self._selection_key(item))
@@ -4192,7 +4307,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 self._preview_fullscreen_timer.start(120, True)
                 return
             except Exception:
-                self._preview_fullscreen_timer.stop()
+                stop_timer(self._preview_fullscreen_timer)
                 self._preview_fullscreen_pending = None
                 self._fullscreen_active = False
                 self._restore_preview_fullscreen_surface()
@@ -4204,12 +4319,16 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         _trace_fullscreen_osd(self, 'player-open-request')
         from .browser_player import GTExternalPlayerScreen
         arguments = (GTExternalPlayerScreen, reference, item, self.client, list(self._entries), int(index))
+        check = self._preview_startup_check
+        native_retry = check.retry if check is not None else None
         opener = getattr(self.session, 'openWithCallback', None)
         try:
             if opener is not None:
-                opener(self._fullscreen_closed, *arguments, keep_playing_on_exit=True, live_snapshot=self._fullscreen_link_snapshot, favorite_store=self.favorite_store, favorite_keys=self._favorite_keys, adopt_playing_service=True, fullscreen_osd_trace=self._fullscreen_osd_trace, old_reference_override=self._pre_list_reference, live_startup_recovery=recovery, stream_diag_play_id=self._stream_diag_play_id, stream_diag_started_at=self._stream_diag_started_at, live_hidden_category_ids=self._hidden_category_ids, live_category_id=getattr(self.category, 'category_id', ''), live_list_context=self._live_channel_list_context(), live_source_categories=getattr(self, '_source_categories', None))
+                opener(self._fullscreen_closed, *arguments, keep_playing_on_exit=True, live_snapshot=self._fullscreen_link_snapshot, favorite_store=self.favorite_store, favorite_keys=self._favorite_keys, adopt_playing_service=True, fullscreen_osd_trace=self._fullscreen_osd_trace, old_reference_override=self._pre_list_reference, live_startup_recovery=recovery, stream_diag_play_id=self._stream_diag_play_id, stream_diag_started_at=self._stream_diag_started_at, live_hidden_category_ids=self._hidden_category_ids, live_category_id=getattr(self.category, 'category_id', ''), live_list_context=self._live_channel_list_context(), live_source_categories=getattr(self, '_source_categories', None), live_native_retry=native_retry)
+                self._preview_startup_check = None
                 return
-            dialog = self.session.open(*arguments, keep_playing_on_exit=True, live_snapshot=self._fullscreen_link_snapshot, favorite_store=self.favorite_store, favorite_keys=self._favorite_keys, adopt_playing_service=True, fullscreen_osd_trace=self._fullscreen_osd_trace, old_reference_override=self._pre_list_reference, live_startup_recovery=recovery, stream_diag_play_id=self._stream_diag_play_id, stream_diag_started_at=self._stream_diag_started_at, live_hidden_category_ids=self._hidden_category_ids, live_category_id=getattr(self.category, 'category_id', ''), live_list_context=self._live_channel_list_context(), live_source_categories=getattr(self, '_source_categories', None))
+            dialog = self.session.open(*arguments, keep_playing_on_exit=True, live_snapshot=self._fullscreen_link_snapshot, favorite_store=self.favorite_store, favorite_keys=self._favorite_keys, adopt_playing_service=True, fullscreen_osd_trace=self._fullscreen_osd_trace, old_reference_override=self._pre_list_reference, live_startup_recovery=recovery, stream_diag_play_id=self._stream_diag_play_id, stream_diag_started_at=self._stream_diag_started_at, live_hidden_category_ids=self._hidden_category_ids, live_category_id=getattr(self.category, 'category_id', ''), live_list_context=self._live_channel_list_context(), live_source_categories=getattr(self, '_source_categories', None), live_native_retry=native_retry)
+            self._preview_startup_check = None
             on_close = getattr(dialog, 'onClose', None)
             if isinstance(on_close, list):
                 on_close.append(lambda: self._fullscreen_closed(getattr(dialog, '_fullscreen_close_result', None)))
@@ -4226,27 +4345,15 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
             arm_startup = getattr(self, '_arm_live_startup', None)
             if callable(arm_startup):
                 arm_startup()
-        self['message'].setText(_('Could not open the stream.'))
-        if self._live_more_loading:
-            self._timer.start(100, True)
-        self.start_epg_clock()
-        self._detail_selection_key = None
-        self._refresh_live_streams()
-        if VideoWindow is None:
+        message = _('Could not open the stream.')
+        if not self._has_preview_video:
             suspended_key = self._playing_preview_key
             if self._entries:
                 suspended_key = self._selection_key(self._entries[self.selected_index])
-            self._relinquish_hidden_preview(suspended_key)
-            self._show_preview_fallback(_('Could not open the stream.'))
+            self._preview_auto_suspended_key = suspended_key
+            self._restore_previous_preview(message=message)
             return
-        self._schedule_selected_detail()
-        if self._preview_service_active:
-            ensure_picon = getattr(self, '_ensure_live_active_picon', None)
-            if callable(ensure_picon):
-                ensure_picon()
-            self._resume_preview_pig()
-        else:
-            self._show_preview_fallback(_('Could not open the stream.'))
+        self._resume_fullscreen_list(message)
 
     def _adopt_recalled_live_category(self, context, item):
         if context is None or not live_channel_key(item):
@@ -4294,16 +4401,18 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         return True
 
     def _fullscreen_closed(self, result=None, *args):
-        _trace_fullscreen_osd(self, 'player-return-callback')
-        if self._closed:
+        if getattr(self, '_closed', True) is not False:
             return
+        _trace_fullscreen_osd(self, 'player-return-callback')
         selected_index = self.selected_index
         kept = False
         released = False
         reference = None
         returned_item = None
         returned_index = None
+        playback_error = ''
         if isinstance(result, dict) and result.get('kind') == LIVE_FULLSCREEN_RESULT_KIND:
+            playback_error = result.get('playback_error') or ''
             selected_index = result.get('selected_index', selected_index)
             kept = bool(result.get('kept'))
             released = bool(result.get('released')) and (not kept)
@@ -4343,43 +4452,67 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 from .browser_player import reference_service_type
                 self._active_live_service_type = reference_service_type(reference, 4097)
             self['engine_badge'].setText(service_engine_label(self._active_live_service_type))
-            if VideoWindow is None:
-                self._relinquish_hidden_preview(self._selection_key(item))
-                kept = False
-                reference = None
+            if not self._has_preview_video:
+                self._preview_auto_suspended_key = self._selection_key(item)
+                self._restore_previous_preview(message=playback_error)
+                return
+            self._cancel_preview_startup()
+            if not navigation_is_playing(getattr(self.session, 'nav', None), reference):
+                self._preview_startup_failed()
+                return
+            # Navigation still owns the same running decoder. Reattach Mini
+            # TV to it without reopening the stream or rechecking startup.
+            self._preview_video_status = True
         else:
             suspended_key = ''
             if self._entries:
                 suspended_key = self._selection_key(self._entries[self.selected_index])
             if released:
                 self._pre_list_restored = True
-                self._preview_auto_suspended_key = suspended_key if VideoWindow is None else ''
+                self._preview_auto_suspended_key = suspended_key if playback_error or not self._has_preview_video else ''
                 self._clear_preview_service_state()
             elif self._preview_service_active:
-                if VideoWindow is None:
+                if playback_error or not self._has_preview_video:
                     self._preview_auto_suspended_key = suspended_key
-                self._release_preview_for_exit()
+                self._restore_previous_preview(message=playback_error)
+                return
             else:
                 self._clear_preview_service_state()
                 self._pre_list_restored = True
                 self._preview_auto_suspended_key = suspended_key
+        self._resume_fullscreen_list(playback_error)
+
+    def _resume_fullscreen_list(self, playback_error=''):
         # Reuse the rendered page when the player returns to the same rows.
         self._detail_selection_key = None
-        self._reload_favorite_keys()
-        if self._live_more_loading:
-            self._timer.start(100, True)
-        self._refresh_live_streams()
-        self._show_preview_fullscreen_list()
-        ensure_picon = getattr(self, '_ensure_live_active_picon', None)
-        if callable(ensure_picon):
-            ensure_picon()
+        try:
+            self._show_preview_fullscreen_list()
+            self._reload_favorite_keys()
+            if self._live_more_loading:
+                self._timer.start(100, True)
+            self._refresh_live_streams()
+            if self._preview_service_active:
+                self._resume_preview_pig()
+            ensure_picon = getattr(self, '_ensure_live_active_picon', None)
+            if callable(ensure_picon):
+                ensure_picon()
+        except _LIVE_UI_ERRORS as error:
+            log_event('playback', 'Could not refresh the live list after playback', error)
         self.start_epg_clock()
+        if playback_error:
+            self._show_preview_fallback(playback_error)
+            set_text_if_changed(self['message'], playback_error)
 
     def close_list(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if self._channel_move is not None:
             self.cancel_channel_move()
             return
         result = {'kind': 'live-list-category', 'category_id': str(getattr(self.category, 'category_id', '') or '')}
+        if self._preview_service_active and not self._pre_list_restored and self._pre_list_reference is not None:
+            self._restore_previous_preview(result)
+            return
         if (self._defer_preview_exit and self._preview_service_active
                 and self._playing_preview_reference is not None and not self._pre_list_restored):
             result['preview_restore'] = (self._playing_preview_reference, self._pre_list_reference)
@@ -4387,12 +4520,46 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         elif self._preview_service_active and not self._release_preview_for_exit():
             message = _('Keeping the current stream')
             self['message'].setText(message)
-            if VideoWindow is None:
+            if not self._has_preview_video:
                 self._show_preview_fallback(message)
             elif self._preview_service_active:
                 self._resume_preview_pig()
             return
         self.close(result)
+
+    def _cancel_preview_startup(self):
+        check = getattr(self, '_preview_startup_check', None)
+        self._preview_startup_check = None
+        self._preview_open_after_start = False
+        if check is not None:
+            stop_timer(getattr(self, '_preview_video_timer', None))
+            check.cancel()
+
+    def _restore_previous_preview(self, result=None, message=''):
+        navigation = getattr(self.session, 'nav', None)
+        previous = self._pre_list_reference
+        preview = self._playing_preview_reference
+        transferred = navigation_taken_over(navigation, preview, previous)
+        self._fullscreen_active = True
+        self._cancel_preview_startup()
+        self._cancel_preview_resolution(clear_target=True)
+        self._suspend_preview_pig()
+        stop_timer(self._epg_clock_timer)
+        restored = (transferred or navigation_pending_reference(navigation) is not None
+                    or (previous is None and navigation_reference(navigation, include_original=False) is None)
+                    or self._restore_navigation(navigation, previous))
+        if (not restored and navigation_is_playing(navigation, preview)
+                and not navigation_taken_over(navigation, preview)):
+            self._restore_navigation(navigation, None)
+        self._pre_list_restored = True
+        self._clear_preview_service_state()
+        self._fullscreen_active = False
+        if result is None:
+            self._resume_fullscreen_list(message if restored else _('Could not open the channel.'))
+            return
+        self.close(result)
+        if not restored:
+            _notify_live_restore_failure()
 
     @staticmethod
     def _restore_navigation(navigation, reference):
@@ -4403,14 +4570,15 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 navigation.stopService()
             else:
                 from .browser_player import _play_service
-                _play_service(navigation, reference)
+                return restore_live_navigation(navigation, reference, _play_service)
         except Exception:
             return False
         return True
 
     @classmethod
     def restore_returned_preview(cls, navigation, preview_reference, previous_reference):
-        if not cls._same_service_reference(cls._navigation_reference(navigation), preview_reference):
+        if (navigation_pending_reference(navigation) is not None
+                or not cls._same_service_reference(cls._navigation_reference(navigation), preview_reference)):
             return
         restored = cls._restore_navigation(navigation, previous_reference)
         if not restored and previous_reference is not None:
@@ -4422,6 +4590,8 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
 
     def _clear_preview_service_state(self):
         from .browser_player import _m3u_navigation_changed
+        self._cancel_preview_startup()
+        self._preview_video_status = False
         _m3u_navigation_changed(getattr(self.session, 'nav', None))
         self._stop_preview_stream_diag()
         cancel_startup = getattr(self, '_cancel_live_startup', None)
@@ -4462,7 +4632,7 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         """Relinquish decoder ownership before the list actually closes."""
         if self._preview_service_active:
             suspended_key = ''
-            if VideoWindow is None:
+            if not self._has_preview_video:
                 suspended_key = self._preview_auto_suspended_key or self._playing_preview_key
             return self._relinquish_hidden_preview(suspended_key)
         self._restore_pre_list_service()
@@ -4470,6 +4640,9 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
 
     def _restore_pre_list_service(self):
         """Restore the service present before this list, at most once."""
+        navigation = getattr(self.session, 'nav', None)
+        transferred = navigation_taken_over(navigation, self._playing_preview_reference, self._pre_list_reference)
+        self._cancel_preview_startup()
         cancel_startup = getattr(self, '_cancel_live_startup', None)
         if callable(cancel_startup):
             cancel_startup()
@@ -4477,14 +4650,17 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
         self._suspend_preview_pig()
         if self._pre_list_restored or not self._preview_service_active:
             return
-        navigation = getattr(self.session, 'nav', None)
-        if self._restore_navigation(navigation, self._pre_list_reference):
+        if (transferred or navigation_pending_reference(navigation) is not None
+                or self._restore_navigation(navigation, self._pre_list_reference)):
             self._pre_list_restored = True
             self._clear_preview_service_state()
 
     def _stop(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         _trace_fullscreen_osd(self, 'list-close')
-        self._preview_fullscreen_timer.stop()
+        stop_timer(self._preview_fullscreen_timer)
+        self._cancel_preview_startup()
         self._preview_fullscreen_pending = None
         self._preview_fullscreen_surface_hidden = False
         self._stop_preview_stream_diag()
@@ -4516,3 +4692,4 @@ class GTStreamListScreen(LiveProgrammePosterMixin, _LiveStartupRecoverySupport, 
                 timer.stop()
             except Exception:
                 pass
+        self._live_timer_connections.clear()

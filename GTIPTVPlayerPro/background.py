@@ -11,7 +11,7 @@ import weakref
 
 from .artwork_cache import ArtworkCacheBusy, PICON_CACHE
 from .alpha_artwork import prepare_alpha, prepared_destination, source_identity
-from .source_loader import SourceLoader, connect_timer
+from .source_loader import NATIVE_TIMER_ERRORS, SourceLoader, connect_timer, start_timer, stop_timer
 from .artwork_file import decode_identity
 from .graphics_policy import cache_budget, wallpaper_size, wallpaper_path, window_path
 
@@ -39,6 +39,7 @@ except ImportError:
 _BACKGROUND_CACHE = OrderedDict()
 _DECODE_INFLIGHT = {}
 _DECODE_RETIRED = []
+_DECODE_RETIRE_RESERVE = [None, None, None, None]
 _DECODE_RETIRE_TIMER = None
 _DECODE_RETIRE_CONNECTION = None
 _BACKGROUND_CACHE_LIMIT = 64
@@ -58,6 +59,7 @@ _COVER_MAX_PIXELS = 24 * 1024 * 1024
 _BACKGROUND_MEMORY_RESERVE_BYTES = 64 * 1024 * 1024
 _CACHE_MAINTENANCE_TIMER = None
 _CACHE_MAINTENANCE_CONNECTION = None
+_CACHE_MAINTENANCE_TOKEN = None
 _ALPHA_PREPARER = None
 _ALPHA_PENDING_LIMIT = 64
 
@@ -79,20 +81,54 @@ def cover_decode_size(width, height, ratio):
 
 def _release_native_decoders(*args):
     _DECODE_RETIRED.clear()
+    _DECODE_RETIRE_RESERVE[1] = _DECODE_RETIRE_RESERVE[3] = None
+    _DECODE_RETIRE_RESERVE[0] = _DECODE_RETIRE_RESERVE[2] = None
+
+
+def _remember_weak_member(members, owner):
+    """Return the prehashed reference that cleanup can discard directly."""
+    members_ref = weakref.ref(members)
+
+    def remove(reference):
+        group = members_ref()
+        if group is not None:
+            group.discard(reference)
+
+    reference = weakref.ref(owner, remove)
+    try:
+        members.add(reference)
+    except MemoryError:
+        members.discard(reference)
+        raise
+    return reference
 
 
 def _retire_native_decoder(picload, connection):
     """Release the signal emitter after its native callback has returned."""
     global _DECODE_RETIRE_TIMER, _DECODE_RETIRE_CONNECTION
-    _DECODE_RETIRED.append((picload, connection))
-    if eTimer is None:
-        # Only the host source tests have a decoder without a GUI timer.
+    try:
+        _DECODE_RETIRED.append((picload, connection))
+    except MemoryError:
+        # Keep the emitter and signal connection alive in preallocated slots.
+        _DECODE_RETIRE_RESERVE[3] = _DECODE_RETIRE_RESERVE[1]
+        _DECODE_RETIRE_RESERVE[2] = _DECODE_RETIRE_RESERVE[0]
+        _DECODE_RETIRE_RESERVE[0] = picload
+        _DECODE_RETIRE_RESERVE[1] = connection
+    try:
+        if _DECODE_RETIRE_TIMER is None and eTimer is not None:
+            _DECODE_RETIRE_TIMER = eTimer()
+            _DECODE_RETIRE_CONNECTION = connect_timer(_DECODE_RETIRE_TIMER, _release_native_decoders)
+        if start_timer(_DECODE_RETIRE_TIMER, 0):
+            return
+    except NATIVE_TIMER_ERRORS:
+        pass
+    stop_timer(_DECODE_RETIRE_TIMER)
+    _DECODE_RETIRE_TIMER = _DECODE_RETIRE_CONNECTION = None
+    # Keep the most recent emitters alive even without a working GUI timer.
+    try:
         del _DECODE_RETIRED[:-2]
-        return
-    if _DECODE_RETIRE_TIMER is None:
-        _DECODE_RETIRE_TIMER = eTimer()
-        _DECODE_RETIRE_CONNECTION = connect_timer(_DECODE_RETIRE_TIMER, _release_native_decoders)
-    _DECODE_RETIRE_TIMER.start(0, True)
+    except MemoryError:
+        pass
 
 _SCREEN_ART_FAMILIES = {
     "global-neon-v0912.png": "screen-global-r89",
@@ -114,11 +150,14 @@ def _screen_wallpaper_for_desktop(path, width, height):
 
 
 def _cache_get(key):
-    _cache_prepare_uhd(0)
-    cached = _BACKGROUND_CACHE.pop(key, None)
-    if cached is not None:
-        _BACKGROUND_CACHE[key] = cached
-        return cached[0]
+    try:
+        _cache_prepare_uhd(0)
+        cached = _BACKGROUND_CACHE.get(key)
+        if cached is not None:
+            _BACKGROUND_CACHE.move_to_end(key)
+            return cached[0]
+    except MemoryError:
+        clear_memory_cache()
     return None
 
 
@@ -127,8 +166,17 @@ def _cache_drop(key):
     if cached is not None:
         _BACKGROUND_CACHE_BYTES[0] -= cached[1]
         _BACKGROUND_CACHE_PIXELS[0] -= cached[2]
-    if not _BACKGROUND_CACHE and _CACHE_MAINTENANCE_TIMER is not None:
-        _CACHE_MAINTENANCE_TIMER.stop()
+    if not _BACKGROUND_CACHE:
+        _stop_cache_maintenance()
+
+
+def _stop_cache_maintenance():
+    global _CACHE_MAINTENANCE_TIMER, _CACHE_MAINTENANCE_CONNECTION, _CACHE_MAINTENANCE_TOKEN
+    # A native stop can fail or leave a timeout already queued for delivery.
+    timer, _CACHE_MAINTENANCE_TIMER = _CACHE_MAINTENANCE_TIMER, None
+    _CACHE_MAINTENANCE_TOKEN = None
+    stop_timer(timer)
+    _CACHE_MAINTENANCE_CONNECTION = None
 
 
 def clear_memory_cache():
@@ -141,8 +189,7 @@ def clear_memory_cache():
     _BACKGROUND_CACHE_BYTES[0] = 0
     _BACKGROUND_CACHE_PIXELS[0] = 0
     _BACKGROUND_CACHE_RECHECK_AT[0] = 0.0
-    if _CACHE_MAINTENANCE_TIMER is not None:
-        _CACHE_MAINTENANCE_TIMER.stop()
+    _stop_cache_maintenance()
 
 
 def _cache_prepare_uhd(pixels):
@@ -185,22 +232,47 @@ def _cache_prepare_uhd(pixels):
     _cache_trim()
 
 
-def _cache_maintenance():
-    _cache_prepare_uhd(0)
-    if _BACKGROUND_CACHE and _CACHE_MAINTENANCE_TIMER is not None:
-        _CACHE_MAINTENANCE_TIMER.start(5000, True)
+def _cache_maintenance(token):
+    if token is not _CACHE_MAINTENANCE_TOKEN:
+        return
+    timer = _CACHE_MAINTENANCE_TIMER
+    if _BACKGROUND_CACHE:
+        try:
+            _cache_prepare_uhd(0)
+        except MemoryError:
+            pass  # Access to cached artwork still checks memory pressure.
+        else:
+            if _BACKGROUND_CACHE and start_timer(timer, 5000):
+                return
+    connection = _CACHE_MAINTENANCE_CONNECTION
+    _stop_cache_maintenance()
+    _retire_native_decoder(timer, connection)
 
 
 def _arm_cache_maintenance():
-    global _CACHE_MAINTENANCE_TIMER, _CACHE_MAINTENANCE_CONNECTION
+    global _CACHE_MAINTENANCE_TIMER, _CACHE_MAINTENANCE_CONNECTION, _CACHE_MAINTENANCE_TOKEN
     if eTimer is None or not _BACKGROUND_CACHE:
         return
     if _CACHE_MAINTENANCE_TIMER is None:
-        _CACHE_MAINTENANCE_TIMER = eTimer()
-        _CACHE_MAINTENANCE_CONNECTION = connect_timer(_CACHE_MAINTENANCE_TIMER, _cache_maintenance)
-        _CACHE_MAINTENANCE_TIMER.start(5000, True)
-    elif not _CACHE_MAINTENANCE_TIMER.isActive():
-        _CACHE_MAINTENANCE_TIMER.start(5000, True)
+        timer = None
+        try:
+            token = object()
+            timer = eTimer()
+            connection = connect_timer(timer, lambda: _cache_maintenance(token))
+        except NATIVE_TIMER_ERRORS:
+            stop_timer(timer)
+            return
+        _CACHE_MAINTENANCE_TIMER = timer
+        _CACHE_MAINTENANCE_CONNECTION = connection
+        _CACHE_MAINTENANCE_TOKEN = token
+    else:
+        try:
+            if _CACHE_MAINTENANCE_TIMER.isActive():
+                return
+        except NATIVE_TIMER_ERRORS:
+            pass
+    if not start_timer(_CACHE_MAINTENANCE_TIMER, 5000):
+        _stop_cache_maintenance()
 
 
 def _cache_trim():
@@ -228,27 +300,31 @@ def _cache_trim():
 def _cache_put(key, pixmap, width, height):
     try:
         pixels = max(1, int(width)) * max(1, int(height))
-    except (TypeError, ValueError, OverflowError):
+        cost = pixels * 4
+    except (TypeError, ValueError, OverflowError, MemoryError):
         return
-    cost = pixels * 4
     if (
         cost > _BACKGROUND_CACHE_MAX_BYTES
         or pixels > _BACKGROUND_CACHE_MAX_PIXELS
     ):
         return
-    _cache_prepare_uhd(pixels)
-    budget = _BACKGROUND_CACHE_BUDGET_BYTES[0]
-    if cost > budget:
-        return
-    previous = _BACKGROUND_CACHE.pop(key, None)
-    if previous is not None:
-        _BACKGROUND_CACHE_BYTES[0] -= previous[1]
-        _BACKGROUND_CACHE_PIXELS[0] -= previous[2]
-    _BACKGROUND_CACHE[key] = (pixmap, cost, pixels)
-    _BACKGROUND_CACHE_BYTES[0] += cost
-    _BACKGROUND_CACHE_PIXELS[0] += pixels
-    _cache_trim()
-    _arm_cache_maintenance()
+    try:
+        _cache_prepare_uhd(pixels)
+        if cost > _BACKGROUND_CACHE_BUDGET_BYTES[0]:
+            return
+        previous = _BACKGROUND_CACHE.pop(key, None)
+        if previous is not None:
+            _BACKGROUND_CACHE_BYTES[0] -= previous[1]
+            _BACKGROUND_CACHE_PIXELS[0] -= previous[2]
+        _BACKGROUND_CACHE[key] = (pixmap, cost, pixels)
+        _BACKGROUND_CACHE_BYTES[0] += cost
+        _BACKGROUND_CACHE_PIXELS[0] += pixels
+        _cache_trim()
+        _arm_cache_maintenance()
+    except MemoryError:
+        # Release reusable references and reset accounting after a partial write.
+        # The caller can still show the decoded pixmap it owns.
+        clear_memory_cache()
 
 
 class AsyncBackgroundLoader(object):
@@ -283,6 +359,7 @@ class AsyncBackgroundLoader(object):
         self.connection = None
         self.closed = False
         self._decode_entry = None
+        self._decode_listener_ref = None
         self._cache_release = None
         self._loaded = False
         self._reuse_signature = None
@@ -484,17 +561,18 @@ class AsyncBackgroundLoader(object):
         width, height = key[1:3]
         decode_key = key + (aspect,)
         self._detach_decode()
-        entry = _DECODE_INFLIGHT.get(decode_key)
-        if entry is not None:
-            entry["listeners"].add(self)
-            self._decode_entry = entry
-            self.picload = entry["picload"]
-            return
-        entry = {"key": decode_key, "cache_key": key, "listeners": weakref.WeakSet([self]),
-                 "picload": None, "connection": None}
-        self._decode_entry = entry
-        _DECODE_INFLIGHT[decode_key] = entry
         try:
+            entry = _DECODE_INFLIGHT.get(decode_key)
+            if entry is not None:
+                self._decode_listener_ref = _remember_weak_member(entry["listeners"], self)
+                self._decode_entry = entry
+                self.picload = entry["picload"]
+                return
+            entry = {"key": decode_key, "cache_key": key, "listeners": set(),
+                     "picload": None, "connection": None}
+            self._decode_listener_ref = _remember_weak_member(entry["listeners"], self)
+            self._decode_entry = entry
+            _DECODE_INFLIGHT[decode_key] = entry
             self.picload = entry["picload"] = ePicLoad()
             signal = self.picload.PictureData
             callback = lambda *args: AsyncBackgroundLoader._finish_decode(entry)
@@ -522,9 +600,11 @@ class AsyncBackgroundLoader(object):
             transition.prepare(self)
 
     def _detach_decode(self):
-        entry, self._decode_entry = self._decode_entry, None
+        entry = self._decode_entry
+        reference = self._decode_listener_ref
+        self._decode_entry = self._decode_listener_ref = None
         if entry is not None:
-            entry["listeners"].discard(self)
+            entry["listeners"].discard(reference)
             if not entry["listeners"] and _DECODE_INFLIGHT.get(entry["key"]) is entry:
                 _DECODE_INFLIGHT.pop(entry["key"], None)
                 entry["connection"] = entry["picload"] = None
@@ -543,12 +623,15 @@ class AsyncBackgroundLoader(object):
         key = entry["cache_key"]
         if pixmap is not None:
             _cache_put(key, pixmap, key[1], key[2])
-        listeners = list(entry["listeners"])
-        entry["listeners"].clear()
-        for listener in listeners:
-            if listener.closed or listener._decode_entry is not entry:
+        listeners = entry["listeners"]
+        while listeners:
+            try:
+                listener = listeners.pop()()
+            except KeyError:
+                break
+            if listener is None or listener.closed or listener._decode_entry is not entry:
                 continue
-            listener._decode_entry = None
+            listener._decode_entry = listener._decode_listener_ref = None
             listener.picload = listener.connection = None
             success = False
             try:
@@ -600,15 +683,18 @@ class AsyncBackgroundLoader(object):
         if self.closed:
             return
         self.closed = True
-        self._detach_decode()
-        if self._wallpaper_key is not None:
-            # Retain only the bounded shared bitmap, not its screen/decoder.
-            # Pressure maintenance and LRU eviction remain authoritative.
-            try:
+        try:
+            _forget_dynamic_pixmap(self)
+            self._detach_decode()
+            if self._wallpaper_key is not None:
+                # The shared bitmap remains subject to the cache budget.
                 self.screen[self.widget_name].instance.setPixmap(None)
-            except (AttributeError, KeyError, RuntimeError, TypeError):
-                pass
-        self._notify(False)
+        except KeyError:
+            pass
+        except NATIVE_TIMER_ERRORS:
+            pass
+        finally:
+            self._notify(False)
 
 
 def prepared_pixmap_key(path, size, cover_ratio=None):
@@ -671,58 +757,97 @@ class _AlphaPreparationQueue(object):
     def request(self, owner):
         key = owner._cache_key
         entry = self.jobs.get(key)
-        if entry is None:
+        new_job = entry is None
+        if new_job:
             self._discard_empty()
             if len(self.jobs) >= _ALPHA_PENDING_LIMIT:
                 owner._notify(False)
                 return
             entry = dict(key=key, path=owner.path, size=owner._requested_size,
                          identity=owner._identity, destination=owner._destination,
-                         cancel=threading.Event(), owners=weakref.WeakSet())
+                         cancel=threading.Event(), owners=set())
+        members = entry['owners']
+        reference = owner._alpha_owner_ref
+        if reference is None or reference not in members:
+            owner._alpha_owner_ref = _remember_weak_member(members, owner)
+        if new_job:
             self.jobs[key] = entry
-        entry['owners'].add(owner)
         self._start_next()
 
     def _discard_empty(self):
-        for key, entry in list(self.jobs.items()):
-            if not entry['owners']:
-                entry['cancel'].set()
-                self.jobs.pop(key, None)
-                if entry is self.active:
-                    self.reader.cancel()
-                    self.active = None
+        # Restart the scan after each removal so EXIT need not copy the queue.
+        while True:
+            for entry in self.jobs.values():
+                if entry['owners']:
+                    continue
+                self._cancel_job(entry)
+                break
+            else:
+                return
+
+    def _cancel_job(self, entry):
+        entry['cancel'].set()
+        self.jobs.pop(entry['key'], None)
+        if entry is self.active:
+            self.active = None
+            self.reader.cancel()
 
     def _start_next(self):
         self._discard_empty()
         if self.active is not None or not self.jobs:
             return
         entry = self.active = next(iter(self.jobs.values()))
-        self.reader.request(lambda: prepare_alpha(entry['path'], entry['size'],
-            entry['identity'], entry['destination'], entry['cancel']))
+        try:
+            self.reader.request(lambda: prepare_alpha(entry['path'], entry['size'],
+                entry['identity'], entry['destination'], entry['cancel']))
+        except NATIVE_TIMER_ERRORS:
+            self.active = None
+            pending, self.jobs = self.jobs, OrderedDict()
+            for job in pending.values():
+                job['cancel'].set()
+                self._deliver(job, None)
 
     def _loaded(self, value, error):
         entry, self.active = self.active, None
         if entry is None:
             return
         self.jobs.pop(entry['key'], None)
+        self._deliver(entry, value if error is None else None)
+        self._start_next()
+
+    @staticmethod
+    def _deliver(entry, value):
         shared = None
-        for owner in list(entry['owners']):
+        owners = entry['owners']
+        while owners:
+            try:
+                reference = owners.pop()
+            except KeyError:
+                break
+            owner = reference()
+            if owner is None or owner._alpha_owner_ref is not reference:
+                continue
+            owner._alpha_owner_ref = None
             if owner.closed or owner._cache_key != entry['key']:
                 continue
             try:
-                if error is None and value is not None:
+                if value is not None:
                     shared = owner._prepared_result(value, shared)
                 else:
                     owner._notify(False)
             except Exception:
                 owner._notify(False)
-        self._start_next()
 
-    def cancel(self, owner):
+    def cancel(self, owner, *, start_next=True):
+        reference = owner._alpha_owner_ref
+        owner._alpha_owner_ref = None
         entry = self.jobs.get(owner._cache_key)
         if entry is not None:
-            entry['owners'].discard(owner)
-        self._start_next()
+            entry['owners'].discard(reference)
+            if not entry['owners']:
+                self._cancel_job(entry)
+        if start_next:
+            self._start_next()
 
 
 class NativeAlphaPixmapLoader(object):
@@ -738,6 +863,7 @@ class NativeAlphaPixmapLoader(object):
         self._prepared_release = None
         self._cache_key = None
         self._source_cache_key = None
+        self._alpha_owner_ref = None
         self._requested_size = None
         self._identity = None
         self._destination = None
@@ -873,13 +999,16 @@ class NativeAlphaPixmapLoader(object):
         if self.show_on_load:
             widget.show()
 
-    def close(self):
+    def close(self, *, start_next=True):
         if self.closed:
             return
         self.closed = True
-        if _ALPHA_PREPARER is not None and self._cache_key is not None:
-            _ALPHA_PREPARER.cancel(self)
-        self._notify(False)
+        try:
+            _forget_dynamic_pixmap(self)
+            if _ALPHA_PREPARER is not None and self._cache_key is not None:
+                _ALPHA_PREPARER.cancel(self, start_next=start_next)
+        finally:
+            self._notify(False)
 
 
 def _opaque_page_base(screen):
@@ -917,6 +1046,7 @@ class _PageBackgroundTransition(object):
         self.handoff_pending = False
         self.previous = None
         self.held_parent = None
+        self._held_parent_member = None
         session = screen.session
         previous = getattr(session, "current_dialog", None)
         stack = getattr(session, "dialog_stack", ()) or ()
@@ -929,7 +1059,11 @@ class _PageBackgroundTransition(object):
             if was_shown:
                 self.previous = weakref.ref(previous)
         self.timer = eTimer()
-        self.connection = connect_timer(self.timer, self._timeout)
+        try:
+            self.connection = connect_timer(self.timer, self._timeout)
+        except NATIVE_TIMER_ERRORS:
+            stop_timer(self.timer)
+            raise
         screen.show = self.show
         screen.hide = self.hide
         # This must precede loader.close(): cancellation notifies its listener.
@@ -965,24 +1099,27 @@ class _PageBackgroundTransition(object):
         try:
             holders = getattr(parent, "_gt_background_holders", None)
             if holders is None:
-                holders = parent._gt_background_holders = weakref.WeakSet()
+                holders = parent._gt_background_holders = set()
             first = not holders
-            holders.add(self)
-            self.held_parent = weakref.ref(parent)
+            reference = weakref.ref(parent)
+            self._held_parent_member = _remember_weak_member(holders, self)
+            self.held_parent = reference
             if first:
                 instance.show()
-        except (AttributeError, RuntimeError, TypeError):
+        except NATIVE_TIMER_ERRORS:
             self._release_previous()
 
     def _release_previous(self):
-        reference, self.held_parent = self.held_parent, None
+        reference = self.held_parent
+        member = self._held_parent_member
+        self.held_parent = self._held_parent_member = None
         parent = reference() if reference is not None else None
         if parent is None:
             return
         holders = getattr(parent, "_gt_background_holders", None)
         if holders is None:
             return
-        holders.discard(self)
+        holders.discard(member)
         if holders:
             return
         del parent._gt_background_holders
@@ -996,7 +1133,7 @@ class _PageBackgroundTransition(object):
             if instance is not None:
                 try:
                     instance.hide()
-                except (AttributeError, RuntimeError):
+                except NATIVE_TIMER_ERRORS:
                     pass
 
     def _defer_window_hide(self):
@@ -1004,21 +1141,23 @@ class _PageBackgroundTransition(object):
         # Cover that synchronous construction too, including warm-cache opens.
         if self.closed or self.screen.instance is None:
             return
-        if self.handoff_timer is None:
-            self.handoff_timer = eTimer()
-            self.handoff_connection = connect_timer(self.handoff_timer, self._finish_handoff)
         try:
+            if self.handoff_timer is None:
+                timer = eTimer()
+                self.handoff_connection = connect_timer(timer, self._finish_handoff)
+                self.handoff_timer = timer
             self.screen.instance.show()
             self.handoff_pending = True
-            self.handoff_timer.start(0, True)
-        except (AttributeError, RuntimeError):
-            self.handoff_pending = False
+            if not start_timer(self.handoff_timer, 0):
+                self._finish_handoff()
+        except NATIVE_TIMER_ERRORS:
+            self._finish_handoff()
 
     def _finish_handoff(self):
         if not self.handoff_pending:
             return
         self.handoff_pending = False
-        self.handoff_timer.stop()
+        stop_timer(self.handoff_timer)
         screen = self.screen
         if (screen is None or getattr(screen, "shown", True)
                 or getattr(screen, "_gt_background_holders", None)):
@@ -1027,13 +1166,12 @@ class _PageBackgroundTransition(object):
         if instance is not None:
             try:
                 instance.hide()
-            except (AttributeError, RuntimeError):
+            except NATIVE_TIMER_ERRORS:
                 pass
 
     def _stop_timer(self):
         self.timer_running = False
-        if self.timer is not None:
-            self.timer.stop()
+        stop_timer(self.timer)
 
     def _foreground(self):
         screen = self.screen
@@ -1073,9 +1211,10 @@ class _PageBackgroundTransition(object):
                 and self._foreground()):
             self._hold_previous()
             if not self.timer_running:
-                self.timer_running = True
-                self.timer.start(_BACKGROUND_READY_TIMEOUT_MS, True)
-            return
+                self.timer_running = start_timer(self.timer, _BACKGROUND_READY_TIMEOUT_MS)
+            if self.timer_running:
+                return
+            self.expired = True
         self._stop_timer()
         self._finish_handoff()
         self.presented = True
@@ -1126,7 +1265,7 @@ class _PageBackgroundTransition(object):
         # close() may be reached by a screen hook inside our timeout signal.
         _retire_native_decoder(self.timer, self.connection)
         if self.handoff_timer is not None:
-            self.handoff_timer.stop()
+            stop_timer(self.handoff_timer)
             _retire_native_decoder(self.handoff_timer, self.handoff_connection)
         self.handoff_timer = self.handoff_connection = None
         self.connection = self.timer = None
@@ -1140,7 +1279,10 @@ def _prepare_page_background(screen, loader):
             and callable(getattr(screen, "show", None))
             and callable(getattr(screen, "hide", None))
             and hasattr(screen, "onClose")):
-        transition = screen._gt_background_transition = _PageBackgroundTransition(screen)
+        try:
+            transition = screen._gt_background_transition = _PageBackgroundTransition(screen)
+        except NATIVE_TIMER_ERRORS:
+            pass
     if transition is not None:
         transition.add(loader)
         # OpenPLi executes plain layout functions as skin code: keep a bound
@@ -1182,11 +1324,70 @@ def attach_background_window(screen, widget_name, path, desktop_size):
     return loader
 
 
-def _close_dynamic_pixmaps(screen):
-    loaders = getattr(screen, "_gt_pixmap_loaders", {})
-    for loader in list(loaders.values()):
+def _dynamic_pixmap_loaders(screen):
+    loaders = getattr(screen, "_gt_pixmap_loaders", None)
+    if loaders is not None:
+        if getattr(screen, "_gt_pixmap_pending", None) is not None:
+            return loaders
+        return None
+    try:
+        loaders = {}
+        pending = set()
+        on_close = getattr(screen, "onClose", None)
+        if on_close is not None:
+            on_close.append(lambda: _close_dynamic_pixmaps(screen))
+        screen._gt_pixmap_pending = pending
+        screen._gt_pixmap_loaders = loaders
+    except MemoryError:
+        return None
+    return loaders
+
+
+def _track_dynamic_pixmap(loader, loaders, key):
+    pending = getattr(loader.screen, "_gt_pixmap_pending", None)
+    if pending is None:
+        return False
+    try:
+        pending.add(loader)
+        loaders[key] = loader
+    except MemoryError:
         loader.close()
-    loaders.clear()
+        return False
+    return True
+
+
+def _forget_dynamic_pixmap(loader):
+    pending = getattr(loader.screen, "_gt_pixmap_pending", None)
+    if pending is not None:
+        pending.discard(loader)
+
+
+def _close_dynamic_pixmaps(screen):
+    pending = getattr(screen, "_gt_pixmap_pending", None)
+    if pending is None:
+        return
+    screen._gt_pixmap_pending = None
+    loaders = getattr(screen, "_gt_pixmap_loaders", None)
+    if loaders is not None:
+        try:
+            loaders.clear()
+        except MemoryError:
+            pass
+    # Loaders were registered before starting. Closing needs no registry walk.
+    while pending:
+        loader = pending.pop()
+        try:
+            if isinstance(loader, NativeAlphaPixmapLoader):
+                loader.close(start_next=False)
+            else:
+                loader.close()
+        except MemoryError:
+            pass
+    if _ALPHA_PREPARER is not None:
+        try:
+            _ALPHA_PREPARER._start_next()
+        except MemoryError:
+            pass
 
 
 def attach_pixmap(
@@ -1203,15 +1404,12 @@ def attach_pixmap(
     """Decode a dynamic PNG/JPEG and keep ePicLoad alive until completion."""
     if Pixmap is None:
         raise RuntimeError("Enigma2 pixmap widgets are unavailable")
+    loaders = _dynamic_pixmap_loaders(screen)
+    if loaders is None:
+        return
     # Bundled themes also cover clipped panels, such as the dashboard menu.
     # Resolve renamed sources before native decoding and loader/cache lookup.
     path = wallpaper_path(path, 1920, 1080)
-    loaders = getattr(screen, "_gt_pixmap_loaders", None)
-    if loaders is None:
-        loaders = {}
-        screen._gt_pixmap_loaders = loaders
-        if hasattr(screen, "onClose"):
-            screen.onClose.append(lambda: _close_dynamic_pixmaps(screen))
     loader_key = key if key is not None else widget_name
     previous = loaders.get(loader_key)
     if (isinstance(previous, AsyncBackgroundLoader) and previous.widget_name == widget_name
@@ -1238,7 +1436,8 @@ def attach_pixmap(
         decode_size=decode_size,
         show_on_load=show_on_load,
     )
-    loaders[loader_key] = loader
+    if not _track_dynamic_pixmap(loader, loaders, loader_key):
+        return
     widget = screen[widget_name]
     if (
         getattr(widget, "instance", None) is None
@@ -1261,12 +1460,9 @@ def attach_native_alpha_pixmap(
     """Load small transparent artwork through Enigma2's native alpha path."""
     if Pixmap is None:
         raise RuntimeError("Enigma2 pixmap widgets are unavailable")
-    loaders = getattr(screen, "_gt_pixmap_loaders", None)
+    loaders = _dynamic_pixmap_loaders(screen)
     if loaders is None:
-        loaders = {}
-        screen._gt_pixmap_loaders = loaders
-        if hasattr(screen, "onClose"):
-            screen.onClose.append(lambda: _close_dynamic_pixmaps(screen))
+        return
     loader_key = key if key is not None else widget_name
     previous = loaders.pop(loader_key, None)
     if previous is not None:
@@ -1278,7 +1474,8 @@ def attach_native_alpha_pixmap(
         on_loaded=on_loaded,
         show_on_load=show_on_load,
     )
-    loaders[loader_key] = loader
+    if not _track_dynamic_pixmap(loader, loaders, loader_key):
+        return
     widget = screen[widget_name]
     if (
         getattr(widget, "instance", None) is None

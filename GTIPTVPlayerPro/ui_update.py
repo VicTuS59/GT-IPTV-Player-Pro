@@ -1,6 +1,30 @@
 # -*- coding: utf-8 -*-
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Idempotent native-widget updates; no provider, timer or persistence state."""
+"""Native widget updates and dialog recovery."""
+
+
+def restore_parent_after_open_failure(parent, child_type):
+    """Recover a parent suspended by Enigma2 before a child failed to open."""
+    session = getattr(parent, 'session', None)
+    stack = getattr(session, 'dialog_stack', None)
+    entry = stack[-1] if stack else None
+    if not isinstance(entry, (tuple, list)) or not entry or entry[0] is not parent:
+        return False
+    current = getattr(session, 'current_dialog', None)
+    in_exec = getattr(session, 'in_exec', None)
+    try:
+        if in_exec is False and (current is parent or current is None):
+            session.popCurrent()
+        elif in_exec is True and isinstance(current, child_type):
+            session.close(current)
+        else:
+            return False
+    except Exception as error:
+        from .diagnostics import log_event
+
+        log_event('ui', 'parent-dialog-restore-failed', error)
+        return False
+    return True
 
 
 def set_visible(component, visible):
@@ -35,6 +59,20 @@ def set_geometry(component, box):
         instance.move(ePoint(x, y))
     if not same_size:
         instance.resize(eSize(width, height))
+
+
+def restore_fullscreen_video(component, width, height):
+    """Try the image's native reset and then restore the screen rectangle."""
+    restore = getattr(getattr(component, 'instance', None), 'restoreFullsize', None)
+    if callable(restore):
+        try:
+            restore()
+        except (AttributeError, TypeError, RuntimeError, OSError, MemoryError):
+            pass
+    try:
+        set_geometry(component, (0, 0, width, height))
+    except (AttributeError, TypeError, RuntimeError, OSError, MemoryError):
+        pass
 
 
 def set_size(component, width, height):

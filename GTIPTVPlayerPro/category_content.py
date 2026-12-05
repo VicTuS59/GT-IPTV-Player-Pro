@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """A complete category backed by one RAM catalogue, without GUI page copies."""
 from array import array
+from bisect import bisect_right
 from collections import OrderedDict
 from collections.abc import Sequence
 import operator
@@ -76,7 +77,7 @@ class CategoryContentList(Sequence):
                             if allowed[code]:
                                 self.order.append(position)
                         self.lease.reserve(sys.getsizeof(self.order) + 4096 - cost)
-            if getattr(rows,'native',False):
+            if not self.full_search and getattr(rows,'native',False):
                 labels=rows.native_labels
                 self.native_menu_rows=[(labels[i][1],labels[i][0]) for i in self.order]
         except BaseException:
@@ -90,6 +91,23 @@ class CategoryContentList(Sequence):
 
     def __len__(self):
         return 0 if self.closed else len(self.order)
+
+    def is_current(self):
+        session = self.backend.session
+        with session.lock:
+            return not self.closed and not session.closed and self.generation is session.visible()
+
+    def search_identities(self, token):
+        with self.lock, self.backend.session.lock:
+            self._check()
+            rows = self.generation.rows
+            for offset, position in enumerate(self.order):
+                if offset % 256 == 0:
+                    self.backend.check(token)
+                if getattr(rows, "plain", False):
+                    yield rows.raw_identity(rows.values[position])
+                else:
+                    yield rows.record(position)["i"]
 
     def __getitem__(self, key):
         if isinstance(key, slice):
@@ -165,6 +183,85 @@ class CategoryContentList(Sequence):
             self.order = ()
             self.native_menu_rows=None
             self.lease.close()
+
+
+class CategorySearchResults(Sequence):
+    """Keep the selected categories' result views and hydrate only visible rows."""
+
+    full_search = full_category = True
+
+    def __init__(self, views, token):
+        self.views = tuple(views)
+        self.ends = []
+        self.positions = None
+        self.closed = False
+        size = 0
+        for view in self.views:
+            size += len(view)
+            self.ends.append(size)
+        self._size = size
+        self._lease = Lease(check_available=False)
+        if len(self.views) > 1:
+            temporary = Lease(check_available=False)
+            try:
+                # Merge only matching IDs. Metadata and playback context stay
+                # with the original views, even for very large catalogues.
+                temporary.reserve(size * 128)
+                self._lease.reserve(size * 5 + 4096)
+                positions = array("I")
+                seen = set()
+                offset = 0
+                for view in self.views:
+                    for index, identity in enumerate(view.search_identities(token)):
+                        if identity not in seen:
+                            seen.add(identity)
+                            positions.append(offset + index)
+                    offset += len(view)
+                if len(positions) != size:
+                    self._lease.reserve(sys.getsizeof(positions) - self._lease.amount[0])
+                    self.positions = positions
+                    self._size = len(positions)
+                else:
+                    self._lease.close()
+            except (CatalogLimitError, MemoryError):
+                # Keep the existing lazy category views if a deduplication
+                # table cannot fit in the shared RAM budget.
+                self._lease.close()
+            except BaseException:
+                self._lease.close()
+                raise
+            finally:
+                temporary.close()
+
+    def __len__(self):
+        return 0 if self.closed else self._size
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return [self[index] for index in range(*key.indices(len(self)))]
+        index = operator.index(key)
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError("search result index out of range")
+        if self.positions is not None:
+            index = self.positions[index]
+        view = bisect_right(self.ends, index)
+        start = self.ends[view - 1] if view else 0
+        return self.views[view][index - start]
+
+    def is_current(self):
+        return not self.closed and all(view.is_current() for view in self.views)
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        for view in self.views:
+            view.close()
+        self.views = ()
+        self.positions = None
+        self._lease.close()
 
 
 class GrowingCategoryList(CategoryContentList):

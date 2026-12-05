@@ -1,3 +1,5 @@
-- **Favorites** now displays a 4×3 grid of cards with a narrower details panel on the right.
-- Overflowing text on the selected row or card starts scrolling after **1.5 seconds** and stops when the selection changes.
-- Improved stability at startup and when pressing **EXIT**. The account list now shows a warning if the automatic **Xtream** or **Stalker** account test fails to start.
+- **Xtream and Stalker** movie and series searches can target one category, multiple categories, or the entire visible catalog.
+- Added optional **classic number-key skipping** for movies and series, using the image's configured skip intervals.
+- Press the **red button** in Live TV categories to return to **Manage Sources**. Improved channel startup, Mini TV, and InfoBar EPG.
+- Improved M3U playlist compatibility and clarified DNS error messages.
+- Improved stability at startup, during automatic account tests and artwork loading, and when pressing **EXIT**. Updated text for **43 device languages**.

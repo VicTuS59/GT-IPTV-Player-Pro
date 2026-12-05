@@ -4469,3 +4469,853 @@ msgstr "Корисниците ги додаваат адресите на св�
 
 msgid "Weather data by Open-Meteo.com — CC BY 4.0"
 msgstr "Метеоролошки податоци од Open-Meteo.com — CC BY 4.0"
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "Could not resolve the server name. Check your device's network and DNS settings."
+msgstr "Името на серверот не може да се разреши. Проверете ги мрежните и DNS поставките на уредот."
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "DNS returned an unusable IP address for this server. Check the DNS settings on your device or router."
+msgstr "DNS врати неупотреблива IP-адреса. Проверете ги DNS поставките на уредот или рутерот."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search Selected Category"
+msgstr "Пребарај во избраната категорија"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search in Selected Categories"
+msgstr "Пребарај во избраните категории"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Select at least one category."
+msgstr "Изберете најмалку една категорија."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected categories"
+msgstr "Избрани категории"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected"
+msgstr "Избрани"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "{count} selected"
+msgstr "Избрани {count}"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "+{count} more category"
+msgid_plural "+{count} more categories"
+msgstr[0] "+{count} дополнителна категорија"
+msgstr[1] "+{count} дополнителни категории"
+
+#: ../GTIPTVPlayerPro/main.py:3654
+msgid "Classic number key skipping"
+msgstr "Класично прескокнување со нумерички копчиња"
+
+#: ../GTIPTVPlayerPro/utility_design.py:216
+msgid "Use 1/3, 4/6 and 7/9 to skip in movies and series."
+msgstr "Користете 1/3, 4/6 и 7/9 за прескокнување во филмови и серии."
+
+#: ../GTIPTVPlayerPro/browser_player.py:3830
+msgid "Change playback engine"
+msgstr "Промени го модулот за репродукција"
+
+#: ../GTIPTVPlayerPro/mhub.py:62
+msgid "Action (genre)"
+msgstr "Акција"
+
+#: ../GTIPTVPlayerPro/mhub.py:63
+msgid "Adventure (genre)"
+msgstr "Авантура"
+
+#: ../GTIPTVPlayerPro/mhub.py:64
+msgid "Animation (genre)"
+msgstr "Анимација"
+
+#: ../GTIPTVPlayerPro/mhub.py:65
+msgid "Comedy (genre)"
+msgstr "Комедија"
+
+#: ../GTIPTVPlayerPro/mhub.py:66
+msgid "Crime (genre)"
+msgstr "Криминалистички"
+
+#: ../GTIPTVPlayerPro/mhub.py:67
+msgid "Documentary (genre)"
+msgstr "Документарен"
+
+#: ../GTIPTVPlayerPro/mhub.py:68
+msgid "Drama (genre)"
+msgstr "Драма"
+
+#: ../GTIPTVPlayerPro/mhub.py:69
+msgid "Family (genre)"
+msgstr "Семеен"
+
+#: ../GTIPTVPlayerPro/mhub.py:70
+msgid "Fantasy (genre)"
+msgstr "Фантазија"
+
+#: ../GTIPTVPlayerPro/mhub.py:71
+msgid "History (genre)"
+msgstr "Историски"
+
+#: ../GTIPTVPlayerPro/mhub.py:72
+msgid "Horror (genre)"
+msgstr "Хорор"
+
+#: ../GTIPTVPlayerPro/mhub.py:73
+msgid "Music (genre)"
+msgstr "Музика"
+
+#: ../GTIPTVPlayerPro/mhub.py:74
+msgid "Mystery (genre)"
+msgstr "Мистерија"
+
+#: ../GTIPTVPlayerPro/mhub.py:75
+msgid "Romance (genre)"
+msgstr "Романса"
+
+#: ../GTIPTVPlayerPro/mhub.py:76
+msgid "Science Fiction (genre)"
+msgstr "Научна фантастика"
+
+#: ../GTIPTVPlayerPro/mhub.py:77
+msgid "TV Movie (genre)"
+msgstr "Телевизиски филм"
+
+#: ../GTIPTVPlayerPro/mhub.py:78
+msgid "Thriller (genre)"
+msgstr "Трилер"
+
+#: ../GTIPTVPlayerPro/mhub.py:79
+msgid "War (genre)"
+msgstr "Воен"
+
+#: ../GTIPTVPlayerPro/mhub.py:80
+msgid "Western (genre)"
+msgstr "Вестерн"
+
+#: ../GTIPTVPlayerPro/mhub.py:81
+msgid "Action & Adventure (genre)"
+msgstr "Акција и авантура"
+
+#: ../GTIPTVPlayerPro/mhub.py:82
+msgid "Kids (genre)"
+msgstr "Детски"
+
+#: ../GTIPTVPlayerPro/mhub.py:83
+msgid "News (genre)"
+msgstr "Вести"
+
+#: ../GTIPTVPlayerPro/mhub.py:84
+msgid "Reality (genre)"
+msgstr "Реално шоу"
+
+#: ../GTIPTVPlayerPro/mhub.py:85
+msgid "Sci-Fi & Fantasy (genre)"
+msgstr "Научна фантастика и фантазија"
+
+#: ../GTIPTVPlayerPro/mhub.py:86
+msgid "Soap (genre)"
+msgstr "Сапуница"
+
+#: ../GTIPTVPlayerPro/mhub.py:87
+msgid "Talk (genre)"
+msgstr "Ток-шоу"
+
+#: ../GTIPTVPlayerPro/mhub.py:88
+msgid "War & Politics (genre)"
+msgstr "Војна и политика"
+
+#: ../GTIPTVPlayerPro/browser_player.py:951
+msgid "Start over"
+msgstr "Пушти од почеток"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:138
+msgid "Account being tested"
+msgstr "Сметка што се тестира"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Account information"
+msgstr "Информации за сметката"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:145
+msgid "Accounts are checked in order."
+msgstr "Сметките се проверуваат по ред."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Active / Maximum"
+msgstr "Активни / Максимум"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Alphabetical (A–Z)"
+msgstr "Азбучно (A–Z)"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:12
+msgid "Alphabetical (Z–A)"
+msgstr "Азбучно (Z–A)"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:503
+msgid "Application information"
+msgstr "Информации за апликацијата"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Automatically play the next video."
+msgstr "Автоматски пушти го следното видео."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "A–Z"
+msgstr "A–Z"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:361
+msgid "Broadcast language"
+msgstr "Јазик на преносот"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:414
+msgid "Broadcast schedule"
+msgstr "Распоред на емитување"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:426
+msgid "Changes are applied when you press GREEN."
+msgstr "Промените се применуваат со притискање на ЗЕЛЕНОТО копче."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1768
+msgid "Channel moved."
+msgstr "Каналот е преместен."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:58
+msgid "Choose a movie, then search in IPTV."
+msgstr "Изберете филм и побарајте го на IPTV."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:59
+msgid "Choose a series, then search in IPTV."
+msgstr "Изберете серија и побарајте ја во IPTV."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:377
+msgid "Choose download folder"
+msgstr "Избери папка за преземање"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:175
+msgid "Choose file"
+msgstr "Избери датотека"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:236
+msgid "Choose the source name and location."
+msgstr "Изберете име и локација на изворот."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:346
+msgid "Compatibility"
+msgstr "Компатибилност"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:286
+msgid "Continue from where you left off."
+msgstr "Продолжи од каде што застана."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1115
+msgid "Could not open the country list."
+msgstr "Листата на земји не можеше да се отвори."
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:20
+msgid "Could not resolve the YouTube video link. Check the connection or try another video."
+msgstr "Не може да се добие врската до видеото на YouTube. Проверете ја врската или обидете се со друго видео."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1765 ../GTIPTVPlayerPro/browser_live.py:1847
+msgid "Could not save channel order."
+msgstr "Редоследот на каналите не може да се зачува."
+
+#: ../GTIPTVPlayerPro/content_sort.py:27
+msgid "Could not save sorting preference."
+msgstr "Поставката за подредување не може да се зачува."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:26
+msgid "Could not search for a trailer. Please try again."
+msgstr "Пребарувањето трејлер не успеа. Обидете се повторно."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:903
+msgid "Country"
+msgstr "Држава"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:596
+#, python-brace-format
+msgid "Created by {}"
+msgstr "Создадено од {}"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:177 ../GTIPTVPlayerPro/search_file_presentation.py:182
+msgid "Current location"
+msgstr "Тековна локација"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:881
+msgid "Custom URL"
+msgstr "Сопствена URL-адреса"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Direct HTTP(S) M3U playlist address."
+msgstr "Директна HTTP(S) адреса на M3U листата."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:165 ../GTIPTVPlayerPro/discovery_ui.py:186 ../GTIPTVPlayerPro/discovery_ui.py:208
+#: ../GTIPTVPlayerPro/discovery_ui.py:571 ../GTIPTVPlayerPro/discovery_ui.py:1081 ../GTIPTVPlayerPro/main.py:515
+msgid "Discover"
+msgstr "Откриј"
+
+#: ../GTIPTVPlayerPro/downloads_ui.py:213 ../GTIPTVPlayerPro/downloads_ui.py:661 ../GTIPTVPlayerPro/utility_pages.py:358
+msgid "Download history"
+msgstr "Историја на преземања"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Duration"
+msgstr "Времетраење"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:211
+msgid "DVB channel"
+msgstr "DVB канал"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:10 ../GTIPTVPlayerPro/vod_discovery.py:463 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:676
+msgid "Edit categories"
+msgstr "Уреди категории"
+
+#: ../GTIPTVPlayerPro/front_panel.py:139
+msgid "Elapsed"
+msgstr "Изминато"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:199
+msgid "Enable or disable the external XMLTV guide."
+msgstr "Вклучи или исклучи го надворешниот XMLTV водич."
+
+#: ../GTIPTVPlayerPro/mhub_ui.py:154 ../GTIPTVPlayerPro/utility_pages.py:430
+msgid "Enter the server URL supplied by your provider."
+msgstr "Внесете ја URL-адресата на серверот добиена од вашиот давател."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:197 ../GTIPTVPlayerPro/utility_pages.py:463
+msgid "EPG information"
+msgstr "EPG информации"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:191
+#, python-brace-format
+msgid "Every {}"
+msgstr "На секои {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Field information"
+msgstr "Информации за полето"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:180
+msgid "File filter"
+msgstr "Филтер за датотеки"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:178
+msgid "Folders and files"
+msgstr "Папки и датотеки"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Frame rate"
+msgstr "Стапка на кадри"
+
+#: ../GTIPTVPlayerPro/vod_light.py:218
+msgid "Full summary"
+msgstr "Целосен преглед"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:28
+msgid "Gaming"
+msgstr "Видеоигри"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:191
+msgid "General trailer"
+msgstr "Општ трејлер"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:225 ../GTIPTVPlayerPro/broadcast_presentation.py:254 ../GTIPTVPlayerPro/search_file_presentation.py:96
+#: ../GTIPTVPlayerPro/seven_presentation.py:123 ../GTIPTVPlayerPro/utility_pages.py:367
+msgid "Hold MENU for 3 seconds: Web interface"
+msgstr "Држете MENU 3 секунди: веб-интерфејс"
+
+#: ../GTIPTVPlayerPro/dvb_epg_ui.py:766
+msgid "Independent EPG source"
+msgstr "Независен EPG извор"
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Last added"
+msgstr "Најново додадени"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:276 ../GTIPTVPlayerPro/youtube_live_ui.py:322
+msgid "Live broadcasts"
+msgstr "Преноси во живо"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:253
+msgid "Live TV categories"
+msgstr "Категории за ТВ во живо"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Location information"
+msgstr "Информации за локацијата"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:212
+msgid "Mapping"
+msgstr "Поврзување"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:301
+msgid "Match highlights"
+msgstr "Прегледи на натпревари"
+
+#: ../GTIPTVPlayerPro/browser_live.py:1735 ../GTIPTVPlayerPro/sorting_ui.py:104
+msgid "Move channel"
+msgstr "Премести канал"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Movie library"
+msgstr "Филмска библиотека"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Movie name"
+msgstr "Име на филмот"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:29
+msgid "Music"
+msgstr "Музика"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Newest added"
+msgstr "Најново додадени"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:30
+msgid "News"
+msgstr "Вести"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "Next episode information is unavailable."
+msgstr "Информациите за следната епизода не се достапни."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:152
+msgid "No account selected"
+msgstr "Не е избрана сметка"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:407
+msgid "No backup file selected"
+msgstr "Не е избрана датотека со резервна копија"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:21
+msgid "No compatible YouTube stream is available at or below the selected quality."
+msgstr "Нема компатибилен YouTube тек со избраниот или понизок квалитет."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:394 ../GTIPTVPlayerPro/search_file_presentation.py:205 ../GTIPTVPlayerPro/search_file_presentation.py:208
+msgid "No files found."
+msgstr "Не се пронајдени датотеки."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1107
+msgid "No FreeEPG countries are available."
+msgstr "Нема достапни земји во FreeEPG."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:983 ../GTIPTVPlayerPro/series_trailer_ui.py:27
+msgid "No official trailer found."
+msgstr "Не е пронајден официјален трејлер."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:63
+msgid "No series found."
+msgstr "Не се пронајдени серии."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "No trailer found for the next episode."
+msgstr "Не е пронајден трејлер за следната епизода."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:460
+msgid "Normal text"
+msgstr "Обичен текст"
+
+#: ../GTIPTVPlayerPro/movie_catalog.py:20
+msgid "Not enough available RAM. Please try again."
+msgstr "Нема доволно достапна RAM меморија. Обидете се повторно."
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:384 ../GTIPTVPlayerPro/browser_episodes.py:427
+msgid "Not watched"
+msgstr "Не е гледано"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:494
+msgid "On the Air"
+msgstr "Се емитуваат"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:183
+msgid "Open the folder containing your playlist."
+msgstr "Отворете ја папката што ја содржи вашата плејлиста."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389 ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Open this folder to browse its contents."
+msgstr "Отворете ја оваа папка за да ја разгледате содржината."
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Original"
+msgstr "Оригинален редослед"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:262
+#, python-brace-format
+msgid "Page {} / {}"
+msgstr "Страница {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:285
+msgid "Playback information"
+msgstr "Информации за репродукцијата"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:176
+msgid "Playlist · Device, USB or mounted network storage · TXT / .txt"
+msgstr "Плејлиста · Уред, USB или монтирано мрежно складиште · TXT / .txt"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:458
+msgid "Press BLUE to enter another channel name."
+msgstr "Притиснете го СИНОТО копче за да внесете друго име на канал."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Press GREEN or OK to select this playlist."
+msgstr "Притиснете ЗЕЛЕНО или OK за да ја изберете оваа плејлиста."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:251
+msgid "Press GREEN to save the source."
+msgstr "Притиснете го ЗЕЛЕНОТО копче за да го зачувате изворот."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Press GREEN to use this folder."
+msgstr "Притиснете го ЗЕЛЕНОТО копче за да ја користите оваа папка."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Press OK to download the selected subtitle."
+msgstr "Притиснете OK за да го преземете избраниот превод."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:432
+msgid "Press OK to edit"
+msgstr "Притиснете OK за уредување"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Press OK to load this subtitle."
+msgstr "Притиснете OK за да го вчитате овој превод."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to play the selected video."
+msgstr "Притиснете OK за да го пуштите избраното видео."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to search again."
+msgstr "Притиснете OK за повторно пребарување."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:491
+msgid "Press OK to select this location."
+msgstr "Притиснете OK за да ја изберете оваа локација."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:425
+msgid "Press OK to show or hide the category. Mark categories with RED to move them together."
+msgstr "Притиснете OK за да ја прикажете или скриете категоријата. Означете категории со ЦРВЕНОТО копче за да ги преместите заедно."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:436
+msgid "Programme information"
+msgstr "Информации за емисијата"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Protocol"
+msgstr "Протокол"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Provider order"
+msgstr "Редослед на давателот"
+
+#: ../GTIPTVPlayerPro/welcome_design.py:124 ../GTIPTVPlayerPro/welcome_design.py:131
+msgid "Ready to watch?"
+msgstr "Подготвени за гледање?"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Release"
+msgstr "Издание"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Release date (newest first)"
+msgstr "Датум на објавување (најнови прво)"
+
+#: ../GTIPTVPlayerPro/content_sort.py:19
+msgid "Saved manual order"
+msgstr "Зачуван рачен редослед"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Search for subtitles or change the filter."
+msgstr "Пребарајте преводи или сменете го филтерот."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:457
+msgid "Search language follows the interface language."
+msgstr "Јазикот за пребарување го следи јазикот на интерфејсот."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:148
+msgid "Searching for a trailer..."
+msgstr "Се бара трејлер..."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:24
+msgid "Searching for the next episode trailer..."
+msgstr "Се бара трејлер за следната епизода..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:310
+#, python-brace-format
+msgid "Season {} · Episode {}"
+msgstr "Сезона {} · Епизода {}"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:1039 ../GTIPTVPlayerPro/discovery_ui.py:1075 ../GTIPTVPlayerPro/m3u_epg_ui.py:877
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1111 ../GTIPTVPlayerPro/m3u_epg_ui.py:1175
+msgid "Select a country"
+msgstr "Изберете земја"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Select a folder or subtitle file."
+msgstr "Изберете папка или датотека со превод."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Select a playlist from the receiver, USB or mounted network storage."
+msgstr "Изберете листа за репродукција од приемникот, USB или монтиран мрежен склад."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:431
+msgid "Select a TS or M3U8 output supported by the server."
+msgstr "Изберете TS или M3U8 излез поддржан од серверот."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Select the video playback quality."
+msgstr "Изберете го квалитетот на видеорепродукцијата."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected account"
+msgstr "Избрана сметка"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:420
+msgid "Selected category"
+msgstr "Избрана категорија"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:213
+msgid "Selected channel"
+msgstr "Избран канал"
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:359
+msgid "Selected episode"
+msgstr "Избрана епизода"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:282
+msgid "Selected favorite"
+msgstr "Избрана омилена ставка"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected folder"
+msgstr "Избрана папка"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:179 ../GTIPTVPlayerPro/utility_pages.py:459
+msgid "Selected item"
+msgstr "Избрана ставка"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:486
+msgid "Selected location"
+msgstr "Избрана локација"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected movie"
+msgstr "Избран филм"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:284
+msgid "Selected playlist"
+msgstr "Избрана плејлиста"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected search"
+msgstr "Избрано пребарување"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected series"
+msgstr "Избрана серија"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected source"
+msgstr "Избран извор"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:344 ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected subtitle"
+msgstr "Избран превод"
+
+#: ../GTIPTVPlayerPro/utility_design.py:270 ../GTIPTVPlayerPro/utility_pages.py:473
+msgid "Selected value"
+msgstr "Избрана вредност"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected video"
+msgstr "Избрано видео"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:61 ../GTIPTVPlayerPro/search_file_presentation.py:115
+msgid "Series information"
+msgstr "Информации за серијата"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Series library"
+msgstr "Библиотека на серии"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Series name"
+msgstr "Име на серијата"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:161
+msgid "Server information"
+msgstr "Информации за серверот"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:22
+msgid "ServiceApp / ExtEplayer3 is unavailable or cannot run. Install it and restart Enigma2."
+msgstr "ServiceApp / ExtEplayer3 не е достапен или не се стартува. Инсталирајте го и рестартирајте го Enigma2."
+
+#: ../GTIPTVPlayerPro/utility_design.py:269 ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Setting information"
+msgstr "Информации за поставката"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1112
+msgid "Showing the saved country list."
+msgstr "Се прикажува зачуваната листа на земји."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:60
+msgid "Similar Series"
+msgstr "Слични серии"
+
+#: ../GTIPTVPlayerPro/main.py:3666
+msgid "Software update"
+msgstr "Ажурирање на софтверот"
+
+#: ../GTIPTVPlayerPro/vod_discovery.py:29
+msgid "Sort"
+msgstr "Подреди"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:11
+msgid "Sort categories"
+msgstr "Подреди категории"
+
+#: ../GTIPTVPlayerPro/content_sort.py:24
+msgid "Sort channels"
+msgstr "Подреди канали"
+
+#: ../GTIPTVPlayerPro/content_sort.py:23
+msgid "Sort content"
+msgstr "Подреди содржина"
+
+#: ../GTIPTVPlayerPro/content_sort.py:22 ../GTIPTVPlayerPro/vod_discovery.py:30 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:677 ../GTIPTVPlayerPro/vod_light.py:1173 ../GTIPTVPlayerPro/vod_light.py:1178
+msgid "Sorting"
+msgstr "Подредување"
+
+#: ../GTIPTVPlayerPro/content_sort.py:26
+msgid "Sorting requires the complete category. Please wait or retry."
+msgstr "Подредувањето ја бара целата категорија. Почекајте или обидете се повторно."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:246 ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Source information"
+msgstr "Информации за изворот"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:237
+msgid "Source location"
+msgstr "Локација на изворот"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:31
+msgid "Sports"
+msgstr "Спорт"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Subtitle files: SRT / ASS / SSA / SUB / VTT"
+msgstr "Датотеки со преводи: SRT / ASS / SSA / SUB / VTT"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:415
+msgid "Summary"
+msgstr "Резиме"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:250
+msgid "Supported format"
+msgstr "Поддржан формат"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:397
+msgid "Temporary local web session"
+msgstr "Привремена локална веб-сесија"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:135
+msgid "Test status"
+msgstr "Состојба на тестот"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:23
+msgid "The YouTube playback service is unavailable. Check the player settings."
+msgstr "Услугата за репродукција на YouTube не е достапна. Проверете ги поставките на плеерот."
+
+#: ../GTIPTVPlayerPro/content_sort.py:25
+msgid "This source does not provide dates for this sort order."
+msgstr "Овој извор не дава датуми за овој начин на подредување."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Time"
+msgstr "Време"
+
+#: ../GTIPTVPlayerPro/front_panel.py:140
+msgid "Total"
+msgstr "Вкупно"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:26
+msgid "Trying a compatible YouTube stream..."
+msgstr "Се пробува компатибилен YouTube тек..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:189
+msgid "Update plan"
+msgstr "План за ажурирање"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:437
+msgid "Use LEFT / RIGHT to change the value."
+msgstr "Користете ЛЕВО / ДЕСНО за да ја промените вредноста."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "View connected storage locations."
+msgstr "Прикажи ги поврзаните места за складирање."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:195
+msgid "Waking from deep standby is disabled"
+msgstr "Будењето од длабока подготвеност е исклучено"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:452
+msgid "Weather display settings"
+msgstr "Поставки за приказ на времето"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:248
+msgid "Web address"
+msgstr "Веб-адреса"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:214
+msgid "XMLTV channel"
+msgstr "XMLTV канал"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:24
+msgid "YouTube playback did not start. Check the connection and player."
+msgstr "Репродукцијата на YouTube не започна. Проверете ги врската и плеерот."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "Z–A"
+msgstr "Z–A"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:137
+#, python-brace-format
+msgid "{} / {} completed"
+msgstr "{} / {} завршени"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:335
+#, python-brace-format
+msgid "{} categories · {} / {}"
+msgstr "{} категории · {} / {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:464
+#, python-brace-format
+msgid "{} channels · {} events"
+msgstr "{} канали · {} настани"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} DVB services"
+msgstr "{} DVB услуги"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} favorites · Page {} / {}"
+msgstr "{} омилени · Страница {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} items · {} / {} pages"
+msgstr "{} ставки · {} / {} страници"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} mapped"
+msgstr "{} поврзани"

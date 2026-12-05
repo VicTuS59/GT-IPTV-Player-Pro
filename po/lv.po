@@ -4475,3 +4475,854 @@ msgstr "Lietotāji pievieno savu mHub v2 avotu adreses. Izvēlētais avots nodro
 
 msgid "Weather data by Open-Meteo.com — CC BY 4.0"
 msgstr "Laikapstākļu dati no Open-Meteo.com — CC BY 4.0"
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "Could not resolve the server name. Check your device's network and DNS settings."
+msgstr "Neizdevās atrisināt servera nosaukumu. Pārbaudiet ierīces tīkla un DNS iestatījumus."
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "DNS returned an unusable IP address for this server. Check the DNS settings on your device or router."
+msgstr "DNS atgrieza neizmantojamu servera IP adresi. Pārbaudiet ierīces vai maršrutētāja DNS iestatījumus."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search Selected Category"
+msgstr "Meklēt atlasītajā kategorijā"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search in Selected Categories"
+msgstr "Meklēt atlasītajās kategorijās"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Select at least one category."
+msgstr "Atlasiet vismaz vienu kategoriju."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected categories"
+msgstr "Atlasītās kategorijas"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected"
+msgstr "Atlasītās"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "{count} selected"
+msgstr "Atlasītas {count}"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "+{count} more category"
+msgid_plural "+{count} more categories"
+msgstr[0] "+{count} papildu kategorija"
+msgstr[1] "+{count} papildu kategorijas"
+msgstr[2] "+{count} papildu kategoriju"
+
+#: ../GTIPTVPlayerPro/main.py:3654
+msgid "Classic number key skipping"
+msgstr "Klasiskie pārlēcieni ar ciparu taustiņiem"
+
+#: ../GTIPTVPlayerPro/utility_design.py:216
+msgid "Use 1/3, 4/6 and 7/9 to skip in movies and series."
+msgstr "Filmās un seriālos pārlēkšanai izmantojiet 1/3, 4/6 un 7/9."
+
+#: ../GTIPTVPlayerPro/browser_player.py:3830
+msgid "Change playback engine"
+msgstr "Mainīt atskaņošanas dzini"
+
+#: ../GTIPTVPlayerPro/mhub.py:62
+msgid "Action (genre)"
+msgstr "Spraiga sižeta"
+
+#: ../GTIPTVPlayerPro/mhub.py:63
+msgid "Adventure (genre)"
+msgstr "Piedzīvojumu"
+
+#: ../GTIPTVPlayerPro/mhub.py:64
+msgid "Animation (genre)"
+msgstr "Animācija"
+
+#: ../GTIPTVPlayerPro/mhub.py:65
+msgid "Comedy (genre)"
+msgstr "Komēdija"
+
+#: ../GTIPTVPlayerPro/mhub.py:66
+msgid "Crime (genre)"
+msgstr "Kriminālfilma"
+
+#: ../GTIPTVPlayerPro/mhub.py:67
+msgid "Documentary (genre)"
+msgstr "Dokumentālā filma"
+
+#: ../GTIPTVPlayerPro/mhub.py:68
+msgid "Drama (genre)"
+msgstr "Drāma"
+
+#: ../GTIPTVPlayerPro/mhub.py:69
+msgid "Family (genre)"
+msgstr "Ģimenei"
+
+#: ../GTIPTVPlayerPro/mhub.py:70
+msgid "Fantasy (genre)"
+msgstr "Fantāzija"
+
+#: ../GTIPTVPlayerPro/mhub.py:71
+msgid "History (genre)"
+msgstr "Vēsturisks"
+
+#: ../GTIPTVPlayerPro/mhub.py:72
+msgid "Horror (genre)"
+msgstr "Šausmu filma"
+
+#: ../GTIPTVPlayerPro/mhub.py:73
+msgid "Music (genre)"
+msgstr "Mūzika"
+
+#: ../GTIPTVPlayerPro/mhub.py:74
+msgid "Mystery (genre)"
+msgstr "Mistērija"
+
+#: ../GTIPTVPlayerPro/mhub.py:75
+msgid "Romance (genre)"
+msgstr "Romantika"
+
+#: ../GTIPTVPlayerPro/mhub.py:76
+msgid "Science Fiction (genre)"
+msgstr "Zinātniskā fantastika"
+
+#: ../GTIPTVPlayerPro/mhub.py:77
+msgid "TV Movie (genre)"
+msgstr "Televīzijas filma"
+
+#: ../GTIPTVPlayerPro/mhub.py:78
+msgid "Thriller (genre)"
+msgstr "Trilleris"
+
+#: ../GTIPTVPlayerPro/mhub.py:79
+msgid "War (genre)"
+msgstr "Kara filma"
+
+#: ../GTIPTVPlayerPro/mhub.py:80
+msgid "Western (genre)"
+msgstr "Vesterns"
+
+#: ../GTIPTVPlayerPro/mhub.py:81
+msgid "Action & Adventure (genre)"
+msgstr "Spraigs sižets un piedzīvojumi"
+
+#: ../GTIPTVPlayerPro/mhub.py:82
+msgid "Kids (genre)"
+msgstr "Bērniem"
+
+#: ../GTIPTVPlayerPro/mhub.py:83
+msgid "News (genre)"
+msgstr "Ziņas"
+
+#: ../GTIPTVPlayerPro/mhub.py:84
+msgid "Reality (genre)"
+msgstr "Realitātes šovs"
+
+#: ../GTIPTVPlayerPro/mhub.py:85
+msgid "Sci-Fi & Fantasy (genre)"
+msgstr "Zinātniskā fantastika un fantāzija"
+
+#: ../GTIPTVPlayerPro/mhub.py:86
+msgid "Soap (genre)"
+msgstr "Ziepjopera"
+
+#: ../GTIPTVPlayerPro/mhub.py:87
+msgid "Talk (genre)"
+msgstr "Sarunu raidījums"
+
+#: ../GTIPTVPlayerPro/mhub.py:88
+msgid "War & Politics (genre)"
+msgstr "Karš un politika"
+
+#: ../GTIPTVPlayerPro/browser_player.py:951
+msgid "Start over"
+msgstr "Atskaņot no sākuma"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:138
+msgid "Account being tested"
+msgstr "Pārbaudāmais konts"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Account information"
+msgstr "Konta informācija"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:145
+msgid "Accounts are checked in order."
+msgstr "Konti tiek pārbaudīti pēc kārtas."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Active / Maximum"
+msgstr "Aktīvie / Maksimums"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Alphabetical (A–Z)"
+msgstr "Alfabētiski (A–Z)"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:12
+msgid "Alphabetical (Z–A)"
+msgstr "Alfabētiski (Z–A)"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:503
+msgid "Application information"
+msgstr "Informācija par lietotni"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Automatically play the next video."
+msgstr "Automātiski atskaņot nākamo video."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "A–Z"
+msgstr "A–Z"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:361
+msgid "Broadcast language"
+msgstr "Pārraides valoda"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:414
+msgid "Broadcast schedule"
+msgstr "Raidījumu grafiks"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:426
+msgid "Changes are applied when you press GREEN."
+msgstr "Izmaiņas tiek lietotas, nospiežot ZAĻO pogu."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1768
+msgid "Channel moved."
+msgstr "Kanāls pārvietots."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:58
+msgid "Choose a movie, then search in IPTV."
+msgstr "Izvēlieties filmu un meklējiet to IPTV."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:59
+msgid "Choose a series, then search in IPTV."
+msgstr "Izvēlieties seriālu un meklējiet to IPTV."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:377
+msgid "Choose download folder"
+msgstr "Izvēlēties lejupielādes mapi"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:175
+msgid "Choose file"
+msgstr "Izvēlēties failu"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:236
+msgid "Choose the source name and location."
+msgstr "Izvēlieties avota nosaukumu un atrašanās vietu."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:346
+msgid "Compatibility"
+msgstr "Saderība"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:286
+msgid "Continue from where you left off."
+msgstr "Turpināt no vietas, kur pārtraucāt."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1115
+msgid "Could not open the country list."
+msgstr "Neizdevās atvērt valstu sarakstu."
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:20
+msgid "Could not resolve the YouTube video link. Check the connection or try another video."
+msgstr "Neizdevās iegūt YouTube videoklipa saiti. Pārbaudiet savienojumu vai izmēģiniet citu videoklipu."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1765 ../GTIPTVPlayerPro/browser_live.py:1847
+msgid "Could not save channel order."
+msgstr "Neizdevās saglabāt kanālu secību."
+
+#: ../GTIPTVPlayerPro/content_sort.py:27
+msgid "Could not save sorting preference."
+msgstr "Neizdevās saglabāt kārtošanas iestatījumu."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:26
+msgid "Could not search for a trailer. Please try again."
+msgstr "Neizdevās meklēt reklāmkadrus. Mēģiniet vēlreiz."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:903
+msgid "Country"
+msgstr "Valsts"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:596
+#, python-brace-format
+msgid "Created by {}"
+msgstr "Veidotāji: {}"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:177 ../GTIPTVPlayerPro/search_file_presentation.py:182
+msgid "Current location"
+msgstr "Pašreizējā atrašanās vieta"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:881
+msgid "Custom URL"
+msgstr "Pielāgots URL"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Direct HTTP(S) M3U playlist address."
+msgstr "M3U atskaņošanas saraksta tiešā HTTP(S) adrese."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:165 ../GTIPTVPlayerPro/discovery_ui.py:186 ../GTIPTVPlayerPro/discovery_ui.py:208
+#: ../GTIPTVPlayerPro/discovery_ui.py:571 ../GTIPTVPlayerPro/discovery_ui.py:1081 ../GTIPTVPlayerPro/main.py:515
+msgid "Discover"
+msgstr "Atklājiet"
+
+#: ../GTIPTVPlayerPro/downloads_ui.py:213 ../GTIPTVPlayerPro/downloads_ui.py:661 ../GTIPTVPlayerPro/utility_pages.py:358
+msgid "Download history"
+msgstr "Lejupielāžu vēsture"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Duration"
+msgstr "Ilgums"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:211
+msgid "DVB channel"
+msgstr "DVB kanāls"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:10 ../GTIPTVPlayerPro/vod_discovery.py:463 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:676
+msgid "Edit categories"
+msgstr "Rediģēt kategorijas"
+
+#: ../GTIPTVPlayerPro/front_panel.py:139
+msgid "Elapsed"
+msgstr "Pagājis"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:199
+msgid "Enable or disable the external XMLTV guide."
+msgstr "Ieslēgt vai izslēgt ārējo XMLTV ceļvedi."
+
+#: ../GTIPTVPlayerPro/mhub_ui.py:154 ../GTIPTVPlayerPro/utility_pages.py:430
+msgid "Enter the server URL supplied by your provider."
+msgstr "Ievadiet pakalpojuma sniedzēja doto servera URL."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:197 ../GTIPTVPlayerPro/utility_pages.py:463
+msgid "EPG information"
+msgstr "EPG informācija"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:191
+#, python-brace-format
+msgid "Every {}"
+msgstr "Ik pēc {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Field information"
+msgstr "Lauka informācija"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:180
+msgid "File filter"
+msgstr "Failu filtrs"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:178
+msgid "Folders and files"
+msgstr "Mapes un faili"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Frame rate"
+msgstr "Kadru ātrums"
+
+#: ../GTIPTVPlayerPro/vod_light.py:218
+msgid "Full summary"
+msgstr "Pilns kopsavilkums"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:28
+msgid "Gaming"
+msgstr "Videospēles"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:191
+msgid "General trailer"
+msgstr "Vispārīgs reklāmkadrs"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:225 ../GTIPTVPlayerPro/broadcast_presentation.py:254 ../GTIPTVPlayerPro/search_file_presentation.py:96
+#: ../GTIPTVPlayerPro/seven_presentation.py:123 ../GTIPTVPlayerPro/utility_pages.py:367
+msgid "Hold MENU for 3 seconds: Web interface"
+msgstr "Turiet MENU 3 sekundes: tīmekļa saskarne"
+
+#: ../GTIPTVPlayerPro/dvb_epg_ui.py:766
+msgid "Independent EPG source"
+msgstr "Neatkarīgs EPG avots"
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Last added"
+msgstr "Jaunākie pievienotie"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:276 ../GTIPTVPlayerPro/youtube_live_ui.py:322
+msgid "Live broadcasts"
+msgstr "Tiešraides"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:253
+msgid "Live TV categories"
+msgstr "Tiešraides TV kategorijas"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Location information"
+msgstr "Atrašanās vietas informācija"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:212
+msgid "Mapping"
+msgstr "Piesaistīšana"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:301
+msgid "Match highlights"
+msgstr "Spēļu apskati"
+
+#: ../GTIPTVPlayerPro/browser_live.py:1735 ../GTIPTVPlayerPro/sorting_ui.py:104
+msgid "Move channel"
+msgstr "Pārvietot kanālu"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Movie library"
+msgstr "Filmu bibliotēka"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Movie name"
+msgstr "Filmas nosaukums"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:29
+msgid "Music"
+msgstr "Mūzika"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Newest added"
+msgstr "Jaunākie pievienotie"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:30
+msgid "News"
+msgstr "Ziņas"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "Next episode information is unavailable."
+msgstr "Informācija par nākamo sēriju nav pieejama."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:152
+msgid "No account selected"
+msgstr "Nav atlasīts konts"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:407
+msgid "No backup file selected"
+msgstr "Nav atlasīts dublējuma fails"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:21
+msgid "No compatible YouTube stream is available at or below the selected quality."
+msgstr "Izvēlētajā vai zemākā kvalitātē nav pieejama saderīga YouTube straume."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:394 ../GTIPTVPlayerPro/search_file_presentation.py:205 ../GTIPTVPlayerPro/search_file_presentation.py:208
+msgid "No files found."
+msgstr "Faili nav atrasti."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1107
+msgid "No FreeEPG countries are available."
+msgstr "FreeEPG nav pieejamu valstu."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:983 ../GTIPTVPlayerPro/series_trailer_ui.py:27
+msgid "No official trailer found."
+msgstr "Oficiāls reklāmkadrs nav atrasts."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:63
+msgid "No series found."
+msgstr "Seriāli netika atrasti."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "No trailer found for the next episode."
+msgstr "Nākamās sērijas reklāmkadri nav atrasti."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:460
+msgid "Normal text"
+msgstr "Parasts teksts"
+
+#: ../GTIPTVPlayerPro/movie_catalog.py:20
+msgid "Not enough available RAM. Please try again."
+msgstr "Nepietiek pieejamās RAM atmiņas. Lūdzu, mēģiniet vēlreiz."
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:384 ../GTIPTVPlayerPro/browser_episodes.py:427
+msgid "Not watched"
+msgstr "Nav skatīts"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:494
+msgid "On the Air"
+msgstr "Pašlaik ēterā"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:183
+msgid "Open the folder containing your playlist."
+msgstr "Atveriet mapi, kurā ir jūsu atskaņošanas saraksts."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389 ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Open this folder to browse its contents."
+msgstr "Atveriet šo mapi, lai pārlūkotu tās saturu."
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Original"
+msgstr "Sākotnējā secība"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:262
+#, python-brace-format
+msgid "Page {} / {}"
+msgstr "Lapa {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:285
+msgid "Playback information"
+msgstr "Atskaņošanas informācija"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:176
+msgid "Playlist · Device, USB or mounted network storage · TXT / .txt"
+msgstr "Atskaņošanas saraksts · Ierīce, USB vai pievienota tīkla krātuve · TXT / .txt"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:458
+msgid "Press BLUE to enter another channel name."
+msgstr "Nospiediet ZILO pogu, lai ievadītu citu kanāla nosaukumu."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Press GREEN or OK to select this playlist."
+msgstr "Nospiediet ZAĻO vai OK, lai atlasītu šo atskaņošanas sarakstu."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:251
+msgid "Press GREEN to save the source."
+msgstr "Nospiediet ZAĻO pogu, lai saglabātu avotu."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Press GREEN to use this folder."
+msgstr "Nospiediet ZAĻO pogu, lai izmantotu šo mapi."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Press OK to download the selected subtitle."
+msgstr "Nospiediet OK, lai lejupielādētu atlasītos subtitrus."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:432
+msgid "Press OK to edit"
+msgstr "Nospiediet OK, lai rediģētu"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Press OK to load this subtitle."
+msgstr "Nospiediet OK, lai ielādētu šos subtitrus."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to play the selected video."
+msgstr "Nospiediet OK, lai atskaņotu atlasīto video."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to search again."
+msgstr "Nospiediet OK, lai meklētu vēlreiz."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:491
+msgid "Press OK to select this location."
+msgstr "Nospiediet OK, lai atlasītu šo atrašanās vietu."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:425
+msgid "Press OK to show or hide the category. Mark categories with RED to move them together."
+msgstr "Nospiediet OK, lai rādītu vai slēptu kategoriju. Atzīmējiet kategorijas ar SARKANO pogu, lai pārvietotu tās kopā."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:436
+msgid "Programme information"
+msgstr "Raidījuma informācija"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Protocol"
+msgstr "Protokols"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Provider order"
+msgstr "Pakalpojuma sniedzēja secība"
+
+#: ../GTIPTVPlayerPro/welcome_design.py:124 ../GTIPTVPlayerPro/welcome_design.py:131
+msgid "Ready to watch?"
+msgstr "Gatavs skatīties?"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Release"
+msgstr "Laidiens"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Release date (newest first)"
+msgstr "Izlaišanas datums (jaunākie vispirms)"
+
+#: ../GTIPTVPlayerPro/content_sort.py:19
+msgid "Saved manual order"
+msgstr "Saglabātā manuālā secība"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Search for subtitles or change the filter."
+msgstr "Meklējiet subtitrus vai mainiet filtru."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:457
+msgid "Search language follows the interface language."
+msgstr "Meklēšanas valoda atbilst saskarnes valodai."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:148
+msgid "Searching for a trailer..."
+msgstr "Tiek meklēts reklāmkadrs..."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:24
+msgid "Searching for the next episode trailer..."
+msgstr "Meklē nākamās sērijas reklāmkadrus..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:310
+#, python-brace-format
+msgid "Season {} · Episode {}"
+msgstr "Sezona {} · Sērija {}"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:1039 ../GTIPTVPlayerPro/discovery_ui.py:1075 ../GTIPTVPlayerPro/m3u_epg_ui.py:877
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1111 ../GTIPTVPlayerPro/m3u_epg_ui.py:1175
+msgid "Select a country"
+msgstr "Izvēlieties valsti"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Select a folder or subtitle file."
+msgstr "Atlasiet mapi vai subtitru failu."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Select a playlist from the receiver, USB or mounted network storage."
+msgstr "Atlasiet atskaņošanas sarakstu no uztvērēja, USB vai pievienotas tīkla krātuves."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:431
+msgid "Select a TS or M3U8 output supported by the server."
+msgstr "Izvēlieties servera atbalstītu TS vai M3U8 izvadi."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Select the video playback quality."
+msgstr "Izvēlieties video atskaņošanas kvalitāti."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected account"
+msgstr "Atlasītais konts"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:420
+msgid "Selected category"
+msgstr "Atlasītā kategorija"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:213
+msgid "Selected channel"
+msgstr "Atlasītais kanāls"
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:359
+msgid "Selected episode"
+msgstr "Atlasītā sērija"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:282
+msgid "Selected favorite"
+msgstr "Atlasītais izlases vienums"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected folder"
+msgstr "Atlasītā mape"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:179 ../GTIPTVPlayerPro/utility_pages.py:459
+msgid "Selected item"
+msgstr "Atlasītais vienums"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:486
+msgid "Selected location"
+msgstr "Atlasītā atrašanās vieta"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected movie"
+msgstr "Atlasītā filma"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:284
+msgid "Selected playlist"
+msgstr "Atlasītais atskaņošanas saraksts"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected search"
+msgstr "Atlasītais meklējums"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected series"
+msgstr "Atlasītais seriāls"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected source"
+msgstr "Atlasītais avots"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:344 ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected subtitle"
+msgstr "Atlasītie subtitri"
+
+#: ../GTIPTVPlayerPro/utility_design.py:270 ../GTIPTVPlayerPro/utility_pages.py:473
+msgid "Selected value"
+msgstr "Atlasītā vērtība"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected video"
+msgstr "Atlasītais video"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:61 ../GTIPTVPlayerPro/search_file_presentation.py:115
+msgid "Series information"
+msgstr "Seriāla informācija"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Series library"
+msgstr "Seriālu bibliotēka"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Series name"
+msgstr "Seriāla nosaukums"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:161
+msgid "Server information"
+msgstr "Servera informācija"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:22
+msgid "ServiceApp / ExtEplayer3 is unavailable or cannot run. Install it and restart Enigma2."
+msgstr "ServiceApp / ExtEplayer3 nav pieejams vai to nevar palaist. Instalējiet to un pārstartējiet Enigma2."
+
+#: ../GTIPTVPlayerPro/utility_design.py:269 ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Setting information"
+msgstr "Iestatījuma informācija"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1112
+msgid "Showing the saved country list."
+msgstr "Tiek rādīts saglabātais valstu saraksts."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:60
+msgid "Similar Series"
+msgstr "Līdzīgi seriāli"
+
+#: ../GTIPTVPlayerPro/main.py:3666
+msgid "Software update"
+msgstr "Programmatūras atjaunināšana"
+
+#: ../GTIPTVPlayerPro/vod_discovery.py:29
+msgid "Sort"
+msgstr "Kārtot"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:11
+msgid "Sort categories"
+msgstr "Kārtot kategorijas"
+
+#: ../GTIPTVPlayerPro/content_sort.py:24
+msgid "Sort channels"
+msgstr "Kārtot kanālus"
+
+#: ../GTIPTVPlayerPro/content_sort.py:23
+msgid "Sort content"
+msgstr "Kārtot saturu"
+
+#: ../GTIPTVPlayerPro/content_sort.py:22 ../GTIPTVPlayerPro/vod_discovery.py:30 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:677 ../GTIPTVPlayerPro/vod_light.py:1173 ../GTIPTVPlayerPro/vod_light.py:1178
+msgid "Sorting"
+msgstr "Kārtošana"
+
+#: ../GTIPTVPlayerPro/content_sort.py:26
+msgid "Sorting requires the complete category. Please wait or retry."
+msgstr "Kārtošanai nepieciešama visa kategorija. Uzgaidiet vai mēģiniet vēlreiz."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:246 ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Source information"
+msgstr "Avota informācija"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:237
+msgid "Source location"
+msgstr "Avota atrašanās vieta"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:31
+msgid "Sports"
+msgstr "Sports"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Subtitle files: SRT / ASS / SSA / SUB / VTT"
+msgstr "Subtitru faili: SRT / ASS / SSA / SUB / VTT"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:415
+msgid "Summary"
+msgstr "Kopsavilkums"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:250
+msgid "Supported format"
+msgstr "Atbalstītais formāts"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:397
+msgid "Temporary local web session"
+msgstr "Pagaidu vietējā tīmekļa sesija"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:135
+msgid "Test status"
+msgstr "Pārbaudes statuss"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:23
+msgid "The YouTube playback service is unavailable. Check the player settings."
+msgstr "YouTube atskaņošanas pakalpojums nav pieejams. Pārbaudiet atskaņotāja iestatījumus."
+
+#: ../GTIPTVPlayerPro/content_sort.py:25
+msgid "This source does not provide dates for this sort order."
+msgstr "Šis avots nesniedz datumus šim kārtošanas veidam."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Time"
+msgstr "Laiks"
+
+#: ../GTIPTVPlayerPro/front_panel.py:140
+msgid "Total"
+msgstr "Kopā"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:26
+msgid "Trying a compatible YouTube stream..."
+msgstr "Tiek izmēģināta saderīga YouTube straume..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:189
+msgid "Update plan"
+msgstr "Atjaunināšanas plāns"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:437
+msgid "Use LEFT / RIGHT to change the value."
+msgstr "Izmantojiet PA KREISI / PA LABI, lai mainītu vērtību."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "View connected storage locations."
+msgstr "Skatīt pievienotās krātuves vietas."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:195
+msgid "Waking from deep standby is disabled"
+msgstr "Pamošanās no dziļās gaidstāves ir izslēgta"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:452
+msgid "Weather display settings"
+msgstr "Laikapstākļu attēlošanas iestatījumi"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:248
+msgid "Web address"
+msgstr "Tīmekļa adrese"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:214
+msgid "XMLTV channel"
+msgstr "XMLTV kanāls"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:24
+msgid "YouTube playback did not start. Check the connection and player."
+msgstr "YouTube atskaņošana nesākās. Pārbaudiet savienojumu un atskaņotāju."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "Z–A"
+msgstr "Z–A"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:137
+#, python-brace-format
+msgid "{} / {} completed"
+msgstr "{} / {} pabeigti"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:335
+#, python-brace-format
+msgid "{} categories · {} / {}"
+msgstr "{} kategorijas · {} / {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:464
+#, python-brace-format
+msgid "{} channels · {} events"
+msgstr "{} kanāli · {} notikumi"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} DVB services"
+msgstr "{} DVB pakalpojumi"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} favorites · Page {} / {}"
+msgstr "{} izlases vienumi · Lapa {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} items · {} / {} pages"
+msgstr "{} vienumi · {} / {} lapas"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} mapped"
+msgstr "{} piesaistīti"

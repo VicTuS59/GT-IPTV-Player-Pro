@@ -13,6 +13,7 @@ import time
 from collections import OrderedDict, deque
 from contextlib import nullcontext
 from copy import copy
+from itertools import islice
 from .action_map import ActionMap
 from Components.Label import Label
 from Components.Pixmap import Pixmap
@@ -24,20 +25,24 @@ from .vod_artwork import provider_backdrop_loader
 from .artwork import is_tmdb_artwork_url, poster_batch_timeout, tmdb_poster_url
 from .content import ContentError, XtreamContentClient
 from .diagnostics import log_event
-from .i18n import N_, _, localized_upper
+from .i18n import N_, _, localized_upper, ngettext
 from .background import attach_native_alpha_pixmap, attach_pixmap
-from .source_loader import SourceLoader
+from .source_loader import SourceLoader, stop_timer
 from .vod_discovery import DiscoveryVODMethods, skin as discovery_vod_skin
 from .browser_common import _start_browser_worker
 from .hero_artwork import prepare_hero, preparation_allowance, is_composite, release_prepared
-from .category_visibility import category_filter_active, filter_hidden_category_items, hidden_category_match_ids
+from .category_visibility import (
+    category_filter_active, category_ids_visible, filter_hidden_category_items, hidden_category_match_ids,
+    search_category_visibility,
+)
 from .metadata import MetadataError, complete_movie_for_device_language, media_metadata_ready, complete_media_for_device_language
 from .movie_catalog import MovieCatalogIndex, SeriesCatalogIndex, CatalogStorageError, CatalogLimitError, catalog_failure_message, RAM_UNAVAILABLE
+from .movie_catalog import SelectedCategoryCatalog
 from .vod_grid import CINEMATIC_POSTER_COLUMNS, GRID_COLUMNS, GRID_PAGE_SIZE, LatestPosterWorkers, grid_move, page_position, poster_grid_skin
 from .native_browse import NativeBrowseWindow
-from .remote_footer import decorate_remote_footer, prepared_skin, install_remote_footer
+from .remote_footer import decorate_remote_footer, footer_item, prepared_skin, install_remote_footer, set_remote_footer
 from .scrollbar import hide_scrollbar, update_scrollbar
-from .typography import ellipsize_dynamic_text, fit_dynamic_text, font_px, set_static_text, set_text_if_changed
+from .typography import ellipsize_dynamic_text, fit_dynamic_text, font_px, set_static_text, set_text_if_changed, visible_count
 from .browser_common import ALL_MOVIES_SEARCH_FOOTER_ITEMS, ALL_MOVIES_SEARCH_PAGE_SIZE, ALL_SERIES_SEARCH_FOOTER_ITEMS, BACKGROUND_POSTER_WORKERS, CINEMATIC_BACKDROP_TIMEOUT_SECONDS, CINEMATIC_CANDIDATE_TIMEOUT_SECONDS, CINEMATIC_CATEGORY_PAGE_SIZE, CINEMATIC_CATEGORY_ROW_HEIGHT, CINEMATIC_FALLBACK_SHADOW_PATH, FAVORITE_STAR_PATH, HERO_DEBOUNCE_MS, MOVIE_CATEGORY_TIMEOUT_SECONDS, MOVIE_SEARCH_TIMEOUT_SECONDS, NAVIGATION_DEBOUNCE_MS, PICON_DOWNLOAD_TIMEOUT, SERIES_GRID_COLUMNS, SERIES_GRID_PAGE_SIZE, SERIES_PROGRESSIVE_SCAN_DELAY_MS, SERIES_RAIL_PAGE_SIZE, SERIES_SEARCH_RESULT_LIMIT, WORKER_DETAIL_TIMEOUT_SECONDS, WORKER_LIST_TIMEOUT_SECONDS, WORKER_POSTER_TIMEOUT_SECONDS, _FavoriteSupport, _WorkerCancelled, _WorkerToken, _attach_subtitle_detail_metadata, _bounded_client_call, _cached_picon_path, _cancel_worker_token, _cinematic_cover_ratio, _clear_picon_failure, _connect_timer, _debug, _debug_identifier, _detail_cache_get, _detail_cache_put, _discard_invalid_live_picon_cache, _download_client_image, _is_stalker_client, _mark_picon_failure, _movie_search_text, _pending_vod_detail, _picon_cache_path, _picon_failure_remaining, _poster_jobs, _poster_metadata_token, _provider_picon_timeout, _rating_label, _safe_picon_url, _scale, _set_component_visible, _valid_cinematic_backdrop_file, _year_not_in_title, content_client_for
 
 def _cinematic_scroll_geometries(width, height, px):
@@ -86,6 +91,232 @@ def _series_browser_skin(cinematic=False):
     if not cinematic:
         return poster_grid_skin('series', width, height, px, FAVORITE_STAR_PATH, _series_browser_skin(True))
 
+_SEARCH_SELECTED_CATEGORY = N_('Search Selected Category')
+_SEARCH_SELECTED_CATEGORIES = N_('Search in Selected Categories')
+_RECENT_SEARCH_CATEGORIES = 5
+_SEARCH_CATEGORY_SCROLL_BOX = (1277, 200, 8, 654)
+
+
+def _search_category_footer(selected_only=False):
+    blue_action = N_('All') if selected_only else N_('Selected')
+    return (footer_item('up_down', 'navigate'), footer_item('ok', 'mark'),
+            footer_item('green', 'search'), footer_item('blue', blue_action), footer_item('exit', 'back'))
+
+
+def _search_category_skin(row_count):
+    from .paths import plugin_path
+    from .utility_design import NativeSkin
+    width, height, px = _scale()
+    skin = NativeSkin('GTVODSearchCategoryPicker', width, height, px)
+    panel = '#0A1C2E'
+    rule = '#214059'
+    cyan = '#28D4E8'
+    tick = plugin_path('skin', 'images', 'category-check-tick-r83.png')
+    empty = plugin_path('skin', 'images', 'category-check-empty-r83.png')
+    skin.label('brand_gt', (49, 17, 65, 52), 37, cyan)
+    skin.label('brand_name', (113, 17, 363, 52), 35)
+    skin.label('brand_divider', (481, 25, 2, 35), background=rule)
+    skin.label('section', (510, 17, 320, 52), 32, '#A8BED2')
+    skin.label('header_rule', (36, 75, 1848, 2), background=rule)
+    skin.label('heading', (49, 92, 1810, 71), 46)
+    skin.label('list_border', (36, 184, 1272, 700), background=rule, z=0)
+    skin.label('list_panel', (38, 186, 1268, 696), background=panel, z=1)
+    skin.label('selected_border', (1330, 184, 554, 700), background=rule, z=0)
+    skin.label('selected_panel', (1332, 186, 550, 696), background=panel, z=1)
+
+    row_height = 654 // row_count
+    for index in range(row_count):
+        y = 200 + index * row_height
+        check_y = y + (row_height - 34) // 2
+        skin.label('row_rule_{}'.format(index), (56, y + row_height - 1, 1201, 1), background=rule, z=2)
+        skin.label('focus_{}'.format(index), (50, y + 2, 1218, row_height - 4), background=cyan, z=3)
+        skin.label('focus_fill_{}'.format(index), (52, y + 4, 1214, row_height - 8),
+                   background='#123951', z=4)
+        skin.pic('checkbox_{}'.format(index), (78, check_y, 34, 34), empty, z=5)
+        skin.pic('checked_{}'.format(index), (78, check_y, 34, 34), tick, z=6)
+        skin.label('category_{}'.format(index), (138, y + 2, 1114, row_height - 4), 32, z=6)
+    skin.label('picker_scroll_track', _SEARCH_CATEGORY_SCROLL_BOX, background=rule, z=7)
+    skin.label('picker_scroll_thumb', _SEARCH_CATEGORY_SCROLL_BOX, background='#A8BED2', z=8)
+
+    skin.label('selected_heading', (1358, 202, 493, 60), 34)
+    skin.label('selected_heading_rule', (1358, 269, 493, 2), background=rule)
+    skin.label('selected_count', (1358, 279, 493, 46), 29, '#A8BED2')
+    for index in range(_RECENT_SEARCH_CATEGORIES):
+        y = 332 + index * 93
+        skin.pic('recent_checked_{}'.format(index), (1358, y + 29, 33, 33), tick, z=6)
+        skin.label('recent_category_{}'.format(index), (1407, y + 5, 444, 79), 28, lines=2)
+        skin.label('recent_rule_{}'.format(index), (1358, y + 91, 493, 1), background=rule)
+    skin.label('selected_overflow', (1358, 809, 493, 54), 28, cyan)
+    skin.label('message', (49, 889, 1836, 65), 28, '#A8BED2')
+    skin.label('footer', (0, 986, 1920, 94), 20)
+    return decorate_remote_footer(skin.finish(), _search_category_footer(),
+                                  skin_fonts_scaled=True, show_web_hint=False)
+
+
+class GTVODSearchCategoryPicker(Screen):
+    def __init__(self, session, categories, current_id, content_type='movie'):
+        from .utility_design import bind_missing
+        self._row_count = visible_count(9)
+        self.skin = prepared_skin(_search_category_skin, self._row_count)
+        Screen.__init__(self, session)
+        self._closed = False
+        self._names = categories
+        self._all_ids = tuple(categories)
+        self._visible_ids = self._all_ids
+        # Insertion order records when a category was last marked.
+        self._selected = OrderedDict()
+        self._selected_only = False
+        self._index = self._all_ids.index(current_id) if current_id in categories else 0
+        self._all_index = self._index
+        x, y, width, height = _SEARCH_CATEGORY_SCROLL_BOX
+        screen_width, screen_height, px = _scale()
+        self._scroll_geometry = (round(x * screen_width / 1920), round(y * screen_height / 1080),
+                                 max(1, round(width * screen_width / 1920)),
+                                 max(1, round(height * screen_height / 1080)))
+        self._summary_font = font_px(px, 34)
+        self._summary_min_font = font_px(px, 27, value='standard')
+        self._recent_font = font_px(px, 28)
+        self._recent_min_font = font_px(px, 24, value='standard')
+
+        install_remote_footer(self, _search_category_footer(), fit_horizontal=True)
+        bind_missing(self)
+        self['brand_gt'].setText('GT')
+        self['brand_name'].setText('IPTV PLAYER PRO')
+        self['section'].setText(_('Series') if content_type == 'series' else _('Movies'))
+        self['heading'].setText(_(_SEARCH_SELECTED_CATEGORIES))
+        up = lambda: self._move(-1)
+        down = lambda: self._move(1)
+        # Native teardown may clear screen attributes before a queued action runs.
+        rows_per_page = self._row_count
+        page_up = lambda: self._move(-rows_per_page)
+        page_down = lambda: self._move(rows_per_page)
+        self['actions'] = ActionMap(['OkCancelActions', 'DirectionActions', 'ColorActions'], {
+            'ok': self._toggle, 'blue': self._toggle_filter, 'green': self._confirm, 'cancel': self._cancel,
+            'up': up, 'upRepeated': up, 'down': down, 'downRepeated': down,
+            'left': page_up, 'leftRepeated': page_up, 'right': page_down, 'rightRepeated': page_down,
+        }, -1)
+        self.setTitle(_(_SEARCH_SELECTED_CATEGORIES))
+        self.onLayoutFinish.append(self._render)
+        self.onClose.append(self._stop)
+        self._render()
+
+    def _render(self):
+        if getattr(self, '_closed', True) is not False:
+            return
+        self._render_list()
+        self._render_summary()
+
+    def _render_list(self):
+        start = (self._index // self._row_count) * self._row_count
+        visible = self._visible_ids[start:start + self._row_count]
+        for row in range(self._row_count):
+            category = visible[row] if row < len(visible) else None
+            present = category is not None
+            focused = present and start + row == self._index
+            marked = present and category in self._selected
+            set_visible(self['row_rule_{}'.format(row)], present)
+            self._paint_focus(row, focused)
+            set_visible(self['checkbox_{}'.format(row)], present and not marked)
+            set_visible(self['checked_{}'.format(row)], marked)
+            ellipsize_dynamic_text(self['category_{}'.format(row)], self._names.get(category, ''),
+                                   fallback_chars=66)
+        self._paint_scrollbar()
+
+    def _paint_focus(self, row, focused):
+        set_visible(self['focus_{}'.format(row)], focused)
+        set_visible(self['focus_fill_{}'.format(row)], focused)
+
+    def _paint_scrollbar(self):
+        update_scrollbar(self, 'picker_scroll', len(self._visible_ids),
+                         self._index, self._row_count, self._scroll_geometry)
+
+    def _render_summary(self):
+        count = len(self._selected)
+        recent = tuple(islice(reversed(self._selected), _RECENT_SEARCH_CATEGORIES))
+        fit_dynamic_text(self['selected_heading'], _('Selected categories'),
+                         preferred_size=self._summary_font, min_size=self._summary_min_font, fallback_chars=28)
+        fit_dynamic_text(self['selected_count'], _('{count} selected').format(count=count), fallback_chars=29)
+        for row in range(_RECENT_SEARCH_CATEGORIES):
+            category = recent[row] if row < len(recent) else None
+            set_visible(self['recent_checked_{}'.format(row)], category is not None)
+            set_visible(self['recent_rule_{}'.format(row)], category is not None)
+            fit_dynamic_text(self['recent_category_{}'.format(row)], self._names.get(category, ''),
+                             max_lines=2, preferred_size=self._recent_font,
+                             min_size=self._recent_min_font, fallback_chars=26)
+        overflow = count - len(recent)
+        message = (ngettext('+{count} more category', '+{count} more categories', overflow).format(count=overflow)
+                   if overflow else '')
+        fit_dynamic_text(self['selected_overflow'], message, fallback_chars=34)
+
+    def _move(self, offset):
+        if getattr(self, '_closed', True) is not False or not self._visible_ids:
+            return
+        previous = self._index
+        self._index = max(0, min(previous + offset, len(self._visible_ids) - 1))
+        if self._index == previous:
+            return
+        old_page, old_row = divmod(previous, self._row_count)
+        new_page, new_row = divmod(self._index, self._row_count)
+        if old_page == new_page:
+            self._paint_focus(old_row, False)
+            self._paint_focus(new_row, True)
+            self._paint_scrollbar()
+        else:
+            self._render_list()
+
+    def _toggle(self):
+        if getattr(self, '_closed', True) is not False or not self._visible_ids:
+            return
+        category = self._visible_ids[self._index]
+        if category in self._selected:
+            del self._selected[category]
+            if self._selected_only:
+                self._visible_ids.pop(self._index)
+                self._index = max(0, min(self._index, len(self._visible_ids) - 1))
+        else:
+            self._selected[category] = None
+        self['message'].setText('' if self._visible_ids else _('Select at least one category.'))
+        self._render()
+
+    def _toggle_filter(self):
+        if getattr(self, '_closed', True) is not False:
+            return
+        current = self._visible_ids[self._index] if self._visible_ids else None
+        self._selected_only = not self._selected_only
+        if self._selected_only:
+            self._all_index = self._index
+            self._visible_ids = [category for category in self._all_ids if category in self._selected]
+            fallback = 0
+        else:
+            self._visible_ids = self._all_ids
+            fallback = self._all_index
+        try:
+            self._index = self._visible_ids.index(current)
+        except ValueError:
+            self._index = fallback
+        set_remote_footer(self, _search_category_footer(self._selected_only))
+        self['message'].setText('' if self._visible_ids else _('Select at least one category.'))
+        self._render_list()
+
+    def _confirm(self):
+        if getattr(self, '_closed', True) is not False:
+            return
+        if not self._selected:
+            self['message'].setText(_('Select at least one category.'))
+            return
+        selected_ids = tuple(category for category in self._all_ids if category in self._selected)
+        self._stop()
+        self.close(selected_ids)
+
+    def _cancel(self):
+        if getattr(self, '_closed', True) is False:
+            self._stop()
+            self.close()
+
+    def _stop(self):
+        self._closed = True
+
+
 class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
     """Search complete shared RAM rows, or a separate account-wide catalogue."""
     page_size = ALL_MOVIES_SEARCH_PAGE_SIZE
@@ -101,8 +332,13 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
     _load_error_message = N_('Could not load movies')
     _no_match_message = N_('No movies matched this search.')
     _item_noun_message = N_('Movie')
+    _search_category_id = ''
+    _search_category_name = ''
+    _search_category_ids = ()
 
-    def __init__(self, session, account, client=None, favorite_store=None, hidden_category_ids=None, initial_query=None, shared_catalog=None, discovery_search=False):
+    def __init__(self, session, account, client=None, favorite_store=None,
+                 hidden_category_ids=None, initial_query=None, shared_catalog=None,
+                 discovery_search=False, *, search_category=None, search_categories=()):
         search_footer = ALL_SERIES_SEARCH_FOOTER_ITEMS if self.content_type == 'series' else ALL_MOVIES_SEARCH_FOOTER_ITEMS
         self.skin = decorate_remote_footer(prepared_skin(_all_movies_search_skin), search_footer, transparent_panel=True, show_dividers=False, stacked=True)
         Screen.__init__(self, session)
@@ -110,6 +346,13 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         self.client = client or content_client_for(account)
         self._init_favorite_support(favorite_store)
         self._hidden_category_ids = hidden_category_match_ids((), hidden_category_ids)
+        self._search_category_id, self._search_category_name = search_category or ('', '')
+        self._search_category_ids = search_categories
+        if self._search_category_ids:
+            self._search_title_message = _SEARCH_SELECTED_CATEGORIES
+            self._result_title_message = N_('Categories')
+        elif self._search_category_id:
+            self._search_title_message = _SEARCH_SELECTED_CATEGORY
         self._closed = False
         self._query = ''
         self._query_key = ''
@@ -135,15 +378,15 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         self._discovery_search = discovery_search
         # Portal search does not always supply membership for filtered rows.
         provider_first = discovery_search and (source_type != 'stalker' or not self._hidden_category_ids)
-        self._catalog_mode = not provider_first and (
+        self._catalog_mode = source_type != 'mhub' and not provider_first and (
             self.content_type == 'series' or source_type in ('xtream', 'stalker')
             or isinstance(self.client, XtreamContentClient))
         self._catalog_index = shared_catalog
-        self._shared_catalog = shared_catalog is not None
-        self._owns_search_client = not self._shared_catalog
+        self._catalog_state = shared_catalog.state() if shared_catalog is not None else {'complete': False, 'movies': 0}
+        self._shared_catalog = shared_catalog is not None and self._catalog_state.get('complete', False)
+        self._owns_search_client = shared_catalog is None
         self._catalog_started = self._shared_catalog
         self._catalog_preparing = False
-        self._catalog_state = shared_catalog.state() if self._shared_catalog else {'complete': False, 'movies': 0}
         self._catalog_page_complete = False
         self._catalog_token = None
         self._catalog_generation = 0
@@ -151,15 +394,18 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         self._catalog_refresh_pending = False
         self._catalog_next_refresh = 0.0
         self._provider_worker_lock = threading.Lock()
-        self._provider_worker_count = 0
+        self._provider_workers_pending = set()
         self._provider_workers_idle = threading.Event()
         self._provider_workers_idle.set()
         self._keyboard_requested = False
+        self._initial_search_done = False
         self._initial_query = initial_query
         self._poll_timer = eTimer()
-        _connect_timer(self._poll_timer, self._poll_search)
         self._keyboard_timer = eTimer()
-        _connect_timer(self._keyboard_timer, self._open_initial_search)
+        self._search_timer_connections = (
+            _connect_timer(self._poll_timer, self._poll_search),
+            _connect_timer(self._keyboard_timer, self._open_initial_search),
+        )
         self['top_accent'] = Label('')
         self['header'] = Label(_(self._search_title_message))
         self['server'] = Label('')
@@ -171,7 +417,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         self['query_text'] = Label(_(self._query_hint_message))
         self['result_panel'] = Label('')
         self['result_accent'] = Label('')
-        self['result_caption'] = Label(_(self._result_title_message))
+        self['result_caption'] = Label(self._search_category_name or _(self._result_title_message))
         for index in range(self.page_size):
             self['catalog_result_{}'.format(index)] = Label('')
             self['catalog_result_focus_{}'.format(index)] = Label('')
@@ -212,20 +458,36 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         setup_search_file(self, 'search', search_footer)
 
     def _refit_search_server(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         ellipsize_dynamic_text(self['server'], self._dynamic_search_server_text, fallback_chars=80)
+        if self._search_category_name and 'result_caption' in self:
+            ellipsize_dynamic_text(self['result_caption'], self._search_category_name, fallback_chars=48)
 
     def _screen_shown(self):
-        if self._closed:
+        if getattr(self, '_closed', True) is not False:
             return
         if self._favorite_screen_shown():
             self._render()
         if not self._keyboard_requested:
             self._keyboard_requested = True
-            self._keyboard_timer.start(40, True)
+            try:
+                self._keyboard_timer.start(40, True)
+            except (AttributeError, RuntimeError, OSError, TypeError, MemoryError) as error:
+                log_event('vod_search', 'Could not schedule initial search', error)
+                if getattr(self, '_closed', True) is False:
+                    stop_timer(self._keyboard_timer)
+                    if self._initial_query is not None:
+                        self._open_initial_search()
+                    else:
+                        self._initial_search_done = True
+                        message = _(RAM_UNAVAILABLE) if isinstance(error, MemoryError) else _('Could not open the virtual keyboard.')
+                        set_text_if_changed(self['status'], message)
 
     def _open_initial_search(self):
-        if getattr(self, '_closed', True):
+        if getattr(self, '_closed', True) is not False or self._initial_search_done:
             return
+        self._initial_search_done = True
         if self._initial_query is not None:
             query, self._initial_query = (self._initial_query, None)
             self._query_entered(query)
@@ -233,7 +495,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             self.open_keyboard()
 
     def open_keyboard(self):
-        if self._closed:
+        if getattr(self, '_closed', True) is not False:
             return
         try:
             self._keyboard_timer.stop()
@@ -241,14 +503,19 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             pass
         try:
             from Screens.VirtualKeyBoard import VirtualKeyBoard
-        except ImportError:
+        except (ImportError, AttributeError):
             self['status'].setText(_('The virtual keyboard is unavailable on this image.'))
             return
         opener = getattr(self.session, 'openWithCallback', None)
         if not callable(opener):
             self['status'].setText(_('Could not open the virtual keyboard.'))
             return
-        opener(self._query_entered, VirtualKeyBoard, title=_(self._search_title_message), text=self._query)
+        try:
+            opener(self._query_entered, VirtualKeyBoard, title=_(self._search_title_message), text=self._query)
+        except Exception as error:
+            if getattr(self, '_closed', True) is False:
+                message = _(RAM_UNAVAILABLE) if isinstance(error, MemoryError) else _('Could not open the virtual keyboard.')
+                self['status'].setText(message)
 
     def _cancel_search_request(self, invalidate_generation=False):
         if invalidate_generation:
@@ -263,10 +530,31 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         for event in discarded:
             if event[0] in ('page', 'preview'):
                 self._release_search_page(event[3])
+        stop_timer(getattr(self, '_poll_timer', None))
+
+    def _arm_search_poll(self):
+        if getattr(self, '_closed', True) is not False:
+            return False
         try:
-            self._poll_timer.stop()
-        except Exception:
-            pass
+            self._poll_timer.start(60, True)
+        except (AttributeError, RuntimeError, OSError, TypeError, MemoryError) as error:
+            log_event('vod_search', 'Could not start search timer', error)
+            if getattr(self, '_closed', True) is not False:
+                return False
+            self._cancel_search_request(invalidate_generation=True)
+            self._pending_page_index = 0
+            self._catalog_generation += 1
+            _cancel_worker_token(self._catalog_token)
+            self._catalog_token = None
+            if self._catalog_preparing:
+                self._catalog_started = False
+            self._catalog_preparing = self._catalog_refresh_pending = False
+            with self._event_lock:
+                self._catalog_mailbox = None
+            self._search_reason = 'available-memory' if isinstance(error, MemoryError) else 'timer-error'
+            set_text_if_changed(self['status'], self._status_text())
+            return False
+        return True
 
     @staticmethod
     def _release_search_page(result):
@@ -291,8 +579,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         self._search_reason = ''
         self._search_source = ''
 
-    def _query_entered(self, value):
-        if getattr(self, '_closed', True) or value is None:
+    def _query_entered(self, value=None, *unused):
+        if getattr(self, '_closed', True) is not False or value is None:
             return
         query = ' '.join(str(value or '').split())[:120]
         query_key = _movie_search_text(query)
@@ -308,42 +596,53 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             self._catalog_refresh_pending = False
             self._render()
             return
-        if self._catalog_mode and (not self._catalog_started):
-            self._start_catalog()
+        if self._catalog_mode and not self._catalog_started and not self._start_catalog():
+            self._render()
+            return
         self._load_page(1, pending_index=0)
 
     def _start_catalog(self, force=False):
-        if self._closed or self._catalog_preparing:
-            return
+        if getattr(self, '_closed', True) is not False:
+            return False
+        if self._catalog_preparing:
+            return True
         if self._shared_catalog:
             if not force:
-                return
+                return True
             self._catalog_index.close()
             self._catalog_index = None
             self._shared_catalog = False
             self._catalog_page_complete = False
-        if self._catalog_index is None:
-            self._catalog_index = SeriesCatalogIndex(self.client) if self.content_type == 'series' else MovieCatalogIndex(self.client)
-            self._catalog_index.category_list = True
-            self._catalog_index.scope += ':plain-search'
         self._catalog_started = True
         self._catalog_preparing = True
-        self._catalog_state = dict(self._catalog_state, complete=False, reason='')
+        self._catalog_state = dict(self._catalog_state, complete=False, reason='', limit_kind='')
         self._catalog_generation += 1
-        generation = self._catalog_generation
-        token = self._catalog_token = _WorkerToken(30 * 60)
-        self._provider_worker_started()
-        worker = threading.Thread(target=self._catalog_worker, args=(generation, token, force))
-        worker.daemon = True
         try:
-            worker.start()
-        except (RuntimeError, OSError):
-            self._provider_worker_finished()
-            token.cancel()
+            if self._catalog_index is None:
+                if self._search_category_ids:
+                    index = SelectedCategoryCatalog(self.client, self.content_type, self._search_category_ids)
+                else:
+                    index = SeriesCatalogIndex(self.client) if self.content_type == 'series' else MovieCatalogIndex(self.client)
+                    index.category_list = True
+                    index.scope += ':plain-search'
+                    if self._search_category_id:
+                        index.browse_category = self._search_category_id
+                        index.scope += ':category:' + self._search_category_id
+                self._catalog_index = index
+            token = self._catalog_token = _WorkerToken(30 * 60)
+            self._launch_provider_worker(self._catalog_worker, self._catalog_generation, token, force)
+        except (RuntimeError, OSError, MemoryError) as error:
+            _cancel_worker_token(self._catalog_token)
             self._catalog_token = None
+            self._catalog_started = False
             self._catalog_preparing = False
-            self._catalog_state['reason'] = 'storage'
-        self._poll_timer.start(60, True)
+            self._catalog_refresh_pending = False
+            if isinstance(error, MemoryError):
+                self._catalog_state.update(reason='limit', limit_kind='available-memory')
+            else:
+                self._catalog_state['reason'] = 'storage'
+            return False
+        return self._arm_search_poll()
 
     def _catalog_worker(self, generation, token, force):
 
@@ -351,15 +650,16 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             lock = getattr(self, '_event_lock', None)
             if lock is not None:
                 with lock:
-                    if not getattr(self, '_closed', True) and generation == self._catalog_generation:
+                    if getattr(self, '_closed', True) is False and generation == self._catalog_generation:
                         self._catalog_mailbox = (generation, dict(state))
         try:
             result = self._catalog_index.prepare(token, callback=progress, force=force)
             progress(dict(result, preparing=False))
-        except Exception:
-            progress(dict(getattr(self, '_catalog_state', {}), complete=False, preparing=False, reason='storage'))
-        finally:
-            self._provider_worker_finished()
+        except Exception as error:
+            state = dict(getattr(self, '_catalog_state', None) or {}, complete=False, preparing=False, reason='storage')
+            if isinstance(error, MemoryError):
+                state.update(reason='limit', limit_kind='available-memory')
+            progress(state)
 
     def _cache_key(self, page):
         return (self._query_key, int(page))
@@ -389,7 +689,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         return getattr(result, name, default)
 
     def _load_page(self, page, pending_index=0):
-        if self._closed or not self._query_key:
+        if getattr(self, '_closed', True) is not False or not self._query_key:
             return False
         try:
             page = max(1, int(page))
@@ -408,8 +708,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         if self._loading:
             self['status'].setText(_('Please wait'))
             return False
-        searcher = getattr(self.client, 'search_movies', None)
-        if not self._catalog_mode and (not callable(searcher)):
+        if not self._catalog_mode and not (callable(getattr(self.client, 'search_vod', None))
+                                            or callable(getattr(self.client, 'search_movies', None))):
             self._supported = False
             self._search_reason = 'unsupported'
             self._results = []
@@ -417,58 +717,68 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             return False
         streaming_discovery = (getattr(self, '_discovery_search', False) and not self._catalog_mode
                                and getattr(self.client, 'source_type', '') == 'xtream')
-        token = _WorkerToken(90 if streaming_discovery else MOVIE_SEARCH_TIMEOUT_SECONDS)
-        self._search_token = token
-        self._loading = True
-        self._requested_page = page
-        self._pending_page_index = int(pending_index)
-        self._search_reason = ''
-        self._search_generation += 1
-        generation = self._search_generation
-        worker = threading.Thread(target=self._search_page_worker, args=(generation, self._query, page, token))
-        worker.daemon = True
-        self._provider_worker_started()
+        token = None
         try:
-            worker.start()
-        except (RuntimeError, OSError):
-            self._provider_worker_finished()
+            token = self._search_token = _WorkerToken(90 if streaming_discovery else MOVIE_SEARCH_TIMEOUT_SECONDS)
+            self._loading = True
+            self._requested_page = page
+            self._pending_page_index = int(pending_index)
+            self._search_reason = ''
+            self._search_generation += 1
+            self._launch_provider_worker(self._search_page_worker, self._search_generation, self._query, page, token)
+        except (RuntimeError, OSError, MemoryError) as error:
             _cancel_worker_token(token)
             if self._search_token is token:
                 self._search_token = None
                 self._loading = False
                 self._requested_page = 0
-                self._search_reason = 'search_error'
+                self._pending_page_index = 0
+                self._search_reason = 'available-memory' if isinstance(error, MemoryError) else 'search_error'
             self._render()
             return False
+        if not self._arm_search_poll():
+            return False
         self._render()
-        self._poll_timer.start(60, True)
         return True
 
     def _queue_search_event(self, event):
         lock = getattr(self, '_event_lock', None)
         if lock is not None:
             with lock:
-                if not getattr(self, '_closed', True) and event[1] == self._search_generation:
+                if getattr(self, '_closed', True) is False and event[1] == self._search_generation:
                     self._events.append(event)
                     return
         if event[0] in ('page', 'preview'):
             GTAllMoviesSearchScreen._release_search_page(event[3])
 
-    def _provider_worker_started(self):
-        with self._provider_worker_lock:
-            self._provider_worker_count += 1
-            self._provider_workers_idle.clear()
+    def _launch_provider_worker(self, target, *args):
+        # Some images clear the Screen instance before its workers return.
+        lock = self._provider_worker_lock
+        pending = self._provider_workers_pending
+        idle = self._provider_workers_idle
+        task = object()
 
-    def _provider_worker_finished(self):
-        lock = getattr(self, '_provider_worker_lock', None)
-        if lock is None:
-            return
+        def finished():
+            with lock:
+                pending.discard(task)
+                if not pending:
+                    idle.set()
+
+        def run():
+            try:
+                target(*args)
+            finally:
+                finished()
+
+        worker = threading.Thread(target=run, daemon=True)
         with lock:
-            if getattr(self, '_closed', True):
-                return
-            self._provider_worker_count = max(0, self._provider_worker_count - 1)
-            if self._provider_worker_count == 0:
-                self._provider_workers_idle.set()
+            pending.add(task)
+            idle.clear()
+        try:
+            worker.start()
+        except (RuntimeError, OSError, MemoryError):
+            finished()
+            raise
 
     def _search_page_worker(self, generation, query, page, token):
         pending_result = None
@@ -489,7 +799,11 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
                     token.check()
                     result, pending_result = pending_result, None
                     self._queue_search_event(('page', generation, page, result))
-                    if not result.items and (not result.catalog_state.get('complete')) and (self.content_type == 'movie') and (page == 1) and (str(getattr(self.client, 'source_type', '')) == 'stalker') and (not self._hidden_category_ids):
+                    if (not result.items and not result.catalog_state.get('complete')
+                            and self.content_type == 'movie' and page == 1
+                            and getattr(self.client, 'source_type', '') == 'stalker'
+                            and not self._hidden_category_ids and not self._search_category_id
+                            and not self._search_category_ids):
                         try:
                             deadline = min(token.deadline, time.monotonic() + 5.0)
                             with self.client.request_scope(cancel_event=token.cancel_event, deadline=deadline):
@@ -500,7 +814,11 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
                         except (ContentError, _WorkerCancelled):
                             pass
                     return
+                search_vod = getattr(self.client, 'search_vod', None)
                 searcher = getattr(self.client, 'search_movies', None)
+                if callable(search_vod):
+                    def searcher(text, **options):
+                        return search_vod(self.content_type, text, **options)
                 if not callable(searcher):
                     self._queue_search_event(('error', generation, page, 'unsupported'))
                     return
@@ -551,7 +869,6 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
                 self._queue_search_event(('error', generation, page, 'search_error'))
         finally:
             self._release_search_page(pending_result)
-            self._provider_worker_finished()
 
     def _apply_search_page(self, result, requested_page, pending_index=0):
         previous_page = self._current_page
@@ -591,7 +908,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             return
         self._cache_page(result, page)
         self._supported = True
-        self._search_reason = ''
+        self._search_reason = 'partial' if self._page_value(result, 'incomplete', False) else ''
         raw_result_items = self._page_value(result, 'items', ())
         if getattr(raw_result_items, 'full_search', False):
             # Hidden categories were filtered in the worker. Preserve the RAM
@@ -599,7 +916,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             result_items = raw_result_items
         else:
             raw_result_items = list(raw_result_items or ())
-            result_items = filter_hidden_category_items(raw_result_items, self._hidden_category_ids)
+            result_items = filter_hidden_category_items(
+                raw_result_items, self._hidden_category_ids, self._search_category_id)
         result_has_more = bool(self._page_value(result, 'has_more', False))
         try:
             result_total = max(0, int(self._page_value(result, 'total_items', 0) or 0))
@@ -643,7 +961,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         self._render()
 
     def _poll_search(self):
-        if getattr(self, '_closed', True):
+        if getattr(self, '_closed', True) is not False:
             return
         events = []
         with self._event_lock:
@@ -670,8 +988,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
                 self._catalog_mode = True
                 self._page_cache.clear()
                 self._reset_search_results()
-                self._start_catalog()
-                self._catalog_refresh_pending = True
+                self._catalog_refresh_pending = self._start_catalog()
             elif event[0] in ('page', 'preview'):
                 pending_index = self._pending_page_index
                 self._pending_page_index = 0
@@ -709,7 +1026,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         with self._event_lock:
             has_events = bool(self._events)
         if self._loading or has_events or self._catalog_preparing or (self._catalog_refresh_pending and self._query_key):
-            self._poll_timer.start(60, True)
+            self._arm_search_poll()
 
     def _reason_text(self, reason):
         reason = str(reason or '')
@@ -721,6 +1038,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             return _('Server denied access')
         if reason == ContentError.RATE_LIMITED:
             return _('Server request limit reached')
+        if reason == 'partial':
+            return _('Search incomplete.')
         if reason == 'unsupported':
             return _('This source does not support the selected content type.')
         return _(self._load_error_message)
@@ -730,9 +1049,13 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             return _(self._query_hint_message)
         if not self._supported:
             return _('This source does not support the selected content type.')
+        if self._search_reason == 'available-memory':
+            return _(RAM_UNAVAILABLE)
+        if self._search_reason == 'timer-error':
+            return self._reason_text(self._search_reason)
         if self._catalog_mode:
             state = self._catalog_state
-            if self._search_reason == 'available-memory' or state.get('limit_kind') == 'available-memory':
+            if state.get('limit_kind') == 'available-memory':
                 return _(RAM_UNAVAILABLE)
             if self._search_reason == 'storage' or state.get('reason') == 'storage':
                 return _('Search cache is unavailable. Check receiver storage.')
@@ -754,14 +1077,18 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             return _('Please wait')
         if self._search_reason:
             return self._reason_text(self._search_reason)
+        if self.content_type == 'series':
+            return _('{} • {} SERIES').format(_('Search'), self._total_items)
         return _('{movies} movies • {results} results').format(movies=self._total_items or len(self._results), results=len(self._results))
 
     @search_file_refresh_after
     def _render(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if self._discard_stale_catalog_results():
             self._catalog_refresh_pending = bool(self._query_key)
             if self._catalog_refresh_pending:
-                self._poll_timer.start(60, True)
+                self._arm_search_poll()
         if self._results:
             self.selected_index = min(len(self._results) - 1, max(0, self.selected_index))
         else:
@@ -799,6 +1126,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             hide_scrollbar(self, 'results_scroll')
             if not self._supported:
                 set_text_if_changed(self['message'], _('This source does not support the selected content type.'))
+            elif self._search_reason == 'partial':
+                set_text_if_changed(self['message'], _('Search incomplete.'))
             elif self._search_reason:
                 set_text_if_changed(self['message'], _(self._load_error_message))
             elif self._query_key and (not self._loading):
@@ -812,10 +1141,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         results = self._results
         if not getattr(results, 'full_search', False):
             return False
-        session = results.backend.session
-        with session.lock:
-            if not results.closed and not session.closed and results.generation is session.visible():
-                return False
+        if results.is_current():
+            return False
         self._release_search_results()
         self._catalog_page_complete = False
         return True
@@ -828,6 +1155,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             set_text_if_changed(self['detail_category'], '')
             if not self._supported:
                 text = _('This source does not support the selected content type.')
+            elif self._search_reason == 'partial':
+                text = _('Search incomplete.')
             elif self._search_reason:
                 text = _(self._load_error_message)
             elif self._query_key and (not self._loading):
@@ -891,6 +1220,8 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         self._select(self.selected_index + self.page_size)
 
     def refresh_catalog(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if self._loading or not self._provider_workers_idle.is_set():
             self['status'].setText(_('Please wait'))
             return
@@ -898,8 +1229,6 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             self.open_keyboard()
             return
         self._cancel_search_request(invalidate_generation=True)
-        if self._catalog_mode:
-            self._start_catalog(force=True)
         self._release_xtream_search_cache()
         query_key = self._query_key
         for key in tuple(self._page_cache):
@@ -907,6 +1236,9 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
                 self._page_cache.pop(key, None)
         self._reset_search_results()
         self._query_key = query_key
+        if self._catalog_mode and not self._start_catalog(force=True):
+            self._render()
+            return
         self._render()
         self._load_page(1, pending_index=0)
 
@@ -947,7 +1279,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
         open_extplayer(self.session, self.client, self._results[self.selected_index], entries, self.selected_index, owner=self)
 
     def _stop(self):
-        if self._closed:
+        if getattr(self, '_closed', True) is not False:
             return
         with self._provider_worker_lock:
             self._closed = True
@@ -967,6 +1299,7 @@ class GTAllMoviesSearchScreen(_FavoriteSupport, Screen):
             self._keyboard_timer.stop()
         except Exception:
             pass
+        self._search_timer_connections = ()
         # Discover Movies owns this cache across consecutive searches.
         if not getattr(self, '_discovery_search', False):
             self._release_xtream_search_cache()
@@ -999,7 +1332,7 @@ class GTAllSeriesSearchScreen(GTAllMoviesSearchScreen):
         self._open_series_episodes(download_mode=True)
 
     def _open_series_episodes(self, download_mode=False):
-        if self._closed or not self._results or self._loading:
+        if getattr(self, '_closed', True) is not False or not self._results or self._loading:
             return
         if getattr(self, '_series_episode_child_open', False):
             return
@@ -1016,16 +1349,17 @@ class GTAllSeriesSearchScreen(GTAllMoviesSearchScreen):
             self._catalog_mailbox = None
         self._cancel_search_request(invalidate_generation=True)
         try:
-            episode_client = self.client if _is_stalker_client(self.client) else content_client_for(self.account)
+            episode_client = self.client if getattr(self.client, 'source_type', '') in ('mhub', 'stalker') else content_client_for(self.account)
             from .browser_episodes import GTEpisodeListScreen
             self.session.openWithCallback(self._series_episode_closed, GTEpisodeListScreen, self.account, self._results[self.selected_index], episode_client, favorite_store=self.favorite_store, download_mode=download_mode)
         except Exception as error:
             log_event('series', 'Could not open series search episodes', error=error)
             self._series_episode_closed()
-            self['status'].setText(_('Could not open the content list.'))
+            if getattr(self, '_closed', True) is False:
+                self['status'].setText(_('Could not open the content list.'))
 
     def _series_episode_closed(self, *args):
-        if getattr(self, '_closed', True):
+        if getattr(self, '_closed', True) is not False:
             return
         self._series_episode_child_open = False
         self._reload_favorite_keys()
@@ -1035,9 +1369,9 @@ class GTAllSeriesSearchScreen(GTAllMoviesSearchScreen):
             # A resumed producer can commit a new generation before the GUI
             # refreshes. Keep the current position, but drop the old view.
             self._release_search_results()
-            self._start_catalog()
-            self._catalog_refresh_pending = True
-            self._poll_timer.start(60, True)
+            self._catalog_refresh_pending = self._start_catalog()
+            if self._catalog_refresh_pending:
+                self._arm_search_poll()
         self._render()
 
 class VODBrowserMethods(DiscoveryVODMethods):
@@ -1286,14 +1620,10 @@ class VODBrowserMethods(DiscoveryVODMethods):
             self._movie_search_closed(*args)
 
     def open_movie_search(self):
-        if self.content_type != 'movie' or self._closed:
+        if getattr(self, '_closed', True) is not False or self.content_type != 'movie':
             return
         if self._loading or self._category_preferences_generation != self._load_generation:
             self['message'].setText(_('Please wait'))
-            return
-        opener = getattr(self.session, 'openWithCallback', None)
-        if not callable(opener):
-            self['message'].setText(_('Could not open the content list.'))
             return
         if self._movie_search_child_open or self._movie_search_keyboard_open:
             self['message'].setText(_('Please wait'))
@@ -1301,21 +1631,119 @@ class VODBrowserMethods(DiscoveryVODMethods):
         if self._movie_search_drain_event is not None:
             self['message'].setText(_('Please wait'))
             return
+        self._open_vod_search_prompt('movie', self._movie_search_query, self._movie_search_entered)
+
+    def _vod_search_category_options(self):
+        hidden = self._hidden_category_ids
+        options = {}
+        for entry in self._entries:
+            category = str(entry.category_id or '').strip()
+            if category not in ('', '*') and (not hidden or category_ids_visible((category,), hidden)):
+                options[category] = str(entry.name or '')
+        return options
+
+    def _borrow_vod_search(self, kind, category, categories):
+        catalog = getattr(self, '_' + kind + '_browser_catalog', None)
+        if categories:
+            return SelectedCategoryCatalog(self.client, kind, categories, catalog)
+        if catalog is not None:
+            return catalog.borrow_search(category[0]) if category else catalog.borrow_search()
+        return None
+
+    def _open_vod_search_prompt(self, kind, query, on_entered):
+        if getattr(self, '_closed', True) is not False:
+            return
+        opener = getattr(self.session, 'openWithCallback', None)
+        if not callable(opener):
+            self['message'].setText(_('Could not open the virtual keyboard.'))
+            return
         try:
             from Screens.VirtualKeyBoard import VirtualKeyBoard
-        except ImportError:
+        except (ImportError, AttributeError):
             self['message'].setText(_('The virtual keyboard is unavailable on this image.'))
             return
-        self._movie_search_keyboard_open = True
-        try:
-            opener(self._movie_search_entered, VirtualKeyBoard, title=_('Search All Movies'), text=self._movie_search_query)
-        except Exception:
-            self._movie_search_keyboard_open = False
-            self['message'].setText(_('Could not open the virtual keyboard.'))
+        all_title = N_('Search All Movies') if kind == 'movie' else N_('Search All Series')
+        pending = '_' + kind + '_search_keyboard_open'
+        setattr(self, pending, True)
 
-    def _movie_search_entered(self, value):
+        def open_keyboard(scope=None, categories=()):
+            if getattr(self, '_closed', True) is not False or not getattr(self, pending, False):
+                return
+            title = _(_SEARCH_SELECTED_CATEGORIES if categories else _SEARCH_SELECTED_CATEGORY if scope else all_title)
+
+            def entered(value=None, *unused):
+                if getattr(self, '_closed', True) is not False or not getattr(self, pending, False):
+                    return
+                selected_ids = categories
+                if categories:
+                    current = self._vod_search_category_options()
+                    selected_ids = tuple(category for category in categories if category in current)
+                    if not selected_ids:
+                        value = None
+                on_entered(value, scope, selected_ids)
+
+            try:
+                opener(entered, VirtualKeyBoard, title=title, text=query)
+            except Exception as error:
+                if getattr(self, '_closed', True) is False:
+                    setattr(self, pending, False)
+                    message = _(RAM_UNAVAILABLE) if isinstance(error, MemoryError) else _('Could not open the virtual keyboard.')
+                    self['message'].setText(message)
+
+        category = self._entries[self.selected_index] if 0 <= self.selected_index < len(self._entries) else None
+        category_id = str(getattr(category, 'category_id', '') or '').strip()
+        source_type = str(getattr(self.client, 'source_type', '')).lower()
+        options = self._vod_search_category_options() if source_type in ('xtream', 'stalker') else {}
+        if not options:
+            open_keyboard()
+            return
+        try:
+            from Screens.ChoiceBox import ChoiceBox
+        except (ImportError, AttributeError):
+            open_keyboard()
+            return
+        choices = []
+        if category_id in options:
+            choices.append((_(_SEARCH_SELECTED_CATEGORY), 'category'))
+        choices.extend(((_(all_title), 'all'), (_(_SEARCH_SELECTED_CATEGORIES), 'categories')))
+
+        def categories_chosen(picked=None, *unused):
+            if getattr(self, '_closed', True) is not False or not getattr(self, pending, False):
+                return
+            if not picked:
+                setattr(self, pending, False)
+                return
+            open_keyboard(categories=picked)
+
+        def scope_chosen(choice=None, *unused):
+            if getattr(self, '_closed', True) is not False or not getattr(self, pending, False):
+                return
+            selected = choice[1] if isinstance(choice, (tuple, list)) and len(choice) > 1 else None
+            if selected == 'categories':
+                try:
+                    opener(categories_chosen, GTVODSearchCategoryPicker, options, category_id, kind)
+                except Exception as error:
+                    if getattr(self, '_closed', True) is False:
+                        setattr(self, pending, False)
+                        message = _(RAM_UNAVAILABLE) if isinstance(error, MemoryError) else _('Could not open the content list.')
+                        self['message'].setText(message)
+            elif selected == 'category' and category_id in options:
+                open_keyboard((category_id, options[category_id]))
+            elif selected == 'all':
+                open_keyboard()
+            else:
+                setattr(self, pending, False)
+
+        try:
+            opener(scope_chosen, ChoiceBox, title=_('Search'), list=choices)
+        except Exception:
+            open_keyboard()
+
+    def _movie_search_entered(self, value, search_category=None, search_categories=()):
+        if getattr(self, '_closed', True) is not False:
+            return
         self._movie_search_keyboard_open = False
-        if self._closed or value is None:
+        if value is None:
             return
         query = ' '.join(str(value or '').split())[:120]
         if not query:
@@ -1327,9 +1755,11 @@ class VODBrowserMethods(DiscoveryVODMethods):
             return
         shared_catalog = None
         try:
-            catalog = getattr(self, '_movie_browser_catalog', None)
-            shared_catalog = catalog.borrow_search() if catalog is not None else None
-            search_client = shared_catalog.client if shared_catalog is not None else content_client_for(self.account)
+            shared_catalog = self._borrow_vod_search('movie', search_category, search_categories)
+            search_client = (shared_catalog.client if shared_catalog is not None
+                             else self.client if getattr(self.client, 'source_type', '') == 'mhub'
+                             else content_client_for(self.account))
+            visibility = search_category_visibility(self._all_categories, self._hidden_category_ids)
         except Exception as error:
             if shared_catalog is not None:
                 shared_catalog.close()
@@ -1340,7 +1770,12 @@ class VODBrowserMethods(DiscoveryVODMethods):
         self._movie_search_child = None
         try:
             self._pause_movie_work_for_search()
-            self._movie_search_child = opener(self._movie_search_closed, GTAllMoviesSearchScreen, self.account, search_client, self.favorite_store, self._hidden_category_ids, initial_query=query, shared_catalog=shared_catalog)
+            self._movie_search_child = opener(
+                self._movie_search_closed, GTAllMoviesSearchScreen, self.account,
+                search_client, self.favorite_store, visibility, initial_query=query,
+                shared_catalog=shared_catalog, search_category=search_category,
+                search_categories=search_categories)
+            self._movie_search_drain_event = getattr(self._movie_search_child, '_provider_workers_idle', None)
         except Exception:
             if shared_catalog is not None:
                 shared_catalog.close()
@@ -1353,7 +1788,7 @@ class VODBrowserMethods(DiscoveryVODMethods):
                         releaser()
                     except Exception:
                         pass
-            if not self._closed:
+            if getattr(self, '_closed', True) is False:
                 self['message'].setText(_('Could not open the content list.'))
 
     def _pause_movie_work_for_search(self):
@@ -1374,8 +1809,11 @@ class VODBrowserMethods(DiscoveryVODMethods):
         loaded_category_id = self._movie_loaded_category_id
         self._movie_search_resume_categories = category_active
         self._movie_search_resume_category_id = pending_category_id if pending_category_id is not None else loaded_category_id if movie_active else None
-        if browse_catalog is not None and loaded_category_id is not None:
-            self._movie_search_resume_category_id = loaded_category_id
+        if browse_catalog is not None:
+            if 0 <= self.selected_index < len(self._entries):
+                self._movie_search_resume_category_id = self._entries[self.selected_index].category_id
+            elif self._movie_search_resume_category_id is None:
+                self._movie_search_resume_category_id = loaded_category_id
         self._movie_search_resume_more = more_active
         self._movie_search_resume_detail = detail_active
         self._movie_search_resume_posters = poster_active
@@ -1480,17 +1918,15 @@ class VODBrowserMethods(DiscoveryVODMethods):
         self._resume_movie_work_after_search()
 
     def _movie_search_closed(self, *args):
-        if self._closed or not self._movie_search_child_open:
+        if getattr(self, '_closed', True) is not False or not self._movie_search_child_open:
             return
-        child = self._movie_search_child
         self._movie_search_child = None
         self._movie_search_child_open = False
         self._reload_favorite_keys()
         self._refresh_movie_categories(schedule_load=False)
         self._render_movie_posters()
-        drain_event = getattr(child, '_provider_workers_idle', None)
+        drain_event = self._movie_search_drain_event
         if drain_event is not None and (not drain_event.is_set()):
-            self._movie_search_drain_event = drain_event
             self._movie_search_resume_timer.start(100, True)
             return
         self._movie_search_drain_event = None
@@ -2180,9 +2616,7 @@ class VODBrowserMethods(DiscoveryVODMethods):
 
     def _cancel_hero_start(self):
         self._hero_start_request = None
-        timer = getattr(self, '_hero_start_timer', None)
-        if timer is not None:
-            timer.stop()
+        stop_timer(getattr(self, '_hero_start_timer', None))
 
     def _schedule_hero_start(self, kind, item, immediate=False):
         self._cancel_hero_start()
@@ -2705,28 +3139,37 @@ class VODBrowserMethods(DiscoveryVODMethods):
         setattr(self, attribute, (page_key, list(merged.values()), bool(wait_for_detail)))
 
     def _reset_vod_poster_retries(self, kind=None):
-        timer = self._vod_poster_retry_timer
-        if timer is not None:
-            timer.stop()
+        retries = getattr(self, '_vod_poster_retries', None)
+        if retries is None:
+            return
         context = None
         if kind is not None:
             context = (kind, getattr(self, '_{}_poster_generation'.format(kind)), getattr(self, '_{}_poster_page_key'.format(kind)))
-        self._vod_poster_retries.reset(context)
+        retries.reset(context)
+        stop_timer(getattr(self, '_vod_poster_retry_timer', None))
         with self._vod_decode_failure_lock:
             self._vod_decode_failures.clear()
 
-    def _arm_vod_poster_retries(self):
-        delay = self._vod_poster_retries.next_delay(time.monotonic())
-        timer = self._vod_poster_retry_timer
-        if delay is None or self._closed:
-            if timer is not None:
-                timer.stop()
+    def _arm_vod_poster_retries(self, minimum_ms=100):
+        if getattr(self, '_closed', True) is not False:
             return
-        if timer is None:
-            timer = self._vod_poster_retry_timer = eTimer()
-            self._vod_poster_retry_connection = _connect_timer(timer, self._retry_visible_vod_posters)
-            self.onClose.append(self._reset_vod_poster_retries)
-        timer.start(max(100, int(math.ceil(delay * 1000.0))), True)
+        delay = self._vod_poster_retries.next_delay(time.monotonic())
+        if delay is None:
+            stop_timer(self._vod_poster_retry_timer)
+            return
+        try:
+            timer = self._vod_poster_retry_timer
+            if timer is None:
+                timer = eTimer()
+                self._vod_poster_retry_connection = _connect_timer(timer, self._retry_visible_vod_posters)
+                self._vod_poster_retry_timer = timer
+                if self._reset_vod_poster_retries not in self.onClose:
+                    self.onClose.append(self._reset_vod_poster_retries)
+            timer.start(max(minimum_ms, int(math.ceil(delay * 1000.0))), True)
+        except (AttributeError, RuntimeError, OSError, TypeError, MemoryError) as error:
+            log_event('artwork', 'Could not start poster retry timer', error)
+            self._vod_poster_retries.reset()
+            stop_timer(self._vod_poster_retry_timer)
 
     def _schedule_vod_poster_retry(self, kind, slot, item, delay=None):
         if self._closed or kind != self.content_type:
@@ -2760,7 +3203,7 @@ class VODBrowserMethods(DiscoveryVODMethods):
             self._reset_vod_poster_retries()
             return
         if getattr(self, '_{}_loading'.format(kind), False) or getattr(self, '_{}_search_child_open'.format(kind), False) or getattr(self, '_{}_child_open'.format(kind), False) or (getattr(self, '_{}_poster_state'.format(kind), None) is not None):
-            self._vod_poster_retry_timer.start(500, True)
+            self._arm_vod_poster_retries(minimum_ms=500)
             return
         entries = getattr(self, '_{}_entries'.format(kind))
         jobs = []
@@ -4198,7 +4641,7 @@ class VODBrowserMethods(DiscoveryVODMethods):
         if self.content_type != 'series' or self._series_loading or (not self._series_entries):
             return
         series = self._series_entries[self._series_selected_index]
-        episode_client = self.client if _is_stalker_client(self.client) else content_client_for(self.account)
+        episode_client = self.client if getattr(self.client, 'source_type', '') in ('mhub', 'stalker') else content_client_for(self.account)
         share = getattr(self.client, 'share_series_responses', None)
         if callable(share):
             share(episode_client)
@@ -4216,42 +4659,38 @@ class VODBrowserMethods(DiscoveryVODMethods):
         self._open_series_child(GTContinueWatchingScreen, self.account, continue_client, grid_subtitle=N_('Series'), content_type_filter='series')
 
     def open_series_search(self):
-        if self.content_type != 'series' or self._closed:
+        if getattr(self, '_closed', True) is not False or self.content_type != 'series':
+            return
+        if self._loading or self._category_preferences_generation != self._load_generation:
+            self['message'].setText(_('Please wait'))
             return
         if getattr(self, '_series_search_keyboard_open', False) or getattr(self, '_series_search_child_open', False) or self._series_child_open:
             return
-        try:
-            from Screens.VirtualKeyBoard import VirtualKeyBoard
-        except ImportError:
-            self['message'].setText(_('The virtual keyboard is unavailable on this image.'))
+        if self._series_search_drain_event is not None:
+            self['message'].setText(_('Please wait'))
             return
-        opener = getattr(self.session, 'openWithCallback', None)
-        if not callable(opener):
-            self['message'].setText(_('Could not open the virtual keyboard.'))
-            return
-        self._series_search_keyboard_open = True
-        try:
-            opener(self._series_search_entered, VirtualKeyBoard, title=_('Search All Series'), text=self._series_search_query)
-        except Exception:
-            self._series_search_keyboard_open = False
-            self['message'].setText(_('Could not open the virtual keyboard.'))
+        self._open_vod_search_prompt('series', self._series_search_query, self._series_search_entered)
 
-    def _series_search_entered(self, value):
+    def _series_search_entered(self, value, search_category=None, search_categories=()):
+        if getattr(self, '_closed', True) is not False:
+            return
         self._series_search_keyboard_open = False
-        if self._closed or value is None:
+        if value is None:
             return
         self._series_search_query = ' '.join(str(value or '').split())[:120]
         query = _movie_search_text(self._series_search_query)
         if not query:
             return
-        if callable(getattr(self.client, 'iter_series_catalog_items', None)):
+        if callable(getattr(self.client, 'iter_series_catalog_items', None)) or callable(getattr(self.client, 'search_vod', None)):
             if getattr(self, '_series_search_child_open', False):
                 return
             shared_catalog = None
             try:
-                catalog = getattr(self, '_series_browser_catalog', None)
-                shared_catalog = catalog.borrow_search() if catalog is not None else None
-                search_client = shared_catalog.client if shared_catalog is not None else self.client if _is_stalker_client(self.client) else content_client_for(self.account)
+                shared_catalog = self._borrow_vod_search('series', search_category, search_categories)
+                search_client = (shared_catalog.client if shared_catalog is not None
+                                 else self.client if getattr(self.client, 'source_type', '') in ('mhub', 'stalker')
+                                 else content_client_for(self.account))
+                visibility = search_category_visibility(self._all_categories, self._hidden_category_ids)
             except Exception:
                 if shared_catalog is not None:
                     shared_catalog.close()
@@ -4260,12 +4699,19 @@ class VODBrowserMethods(DiscoveryVODMethods):
             self._series_search_child_open = True
             try:
                 self._pause_series_for_search()
-                self._series_search_child = self.session.openWithCallback(self._series_search_closed, GTAllSeriesSearchScreen, self.account, search_client, self.favorite_store, self._hidden_category_ids, initial_query=self._series_search_query, shared_catalog=shared_catalog)
+                self._series_search_child = self.session.openWithCallback(
+                    self._series_search_closed, GTAllSeriesSearchScreen, self.account,
+                    search_client, self.favorite_store, visibility,
+                    initial_query=self._series_search_query, shared_catalog=shared_catalog,
+                    search_category=search_category, search_categories=search_categories)
+                self._series_search_drain_event = getattr(
+                    self._series_search_child, '_provider_workers_idle', None)
             except Exception:
                 if shared_catalog is not None:
                     shared_catalog.close()
                 self._series_search_closed()
-                self['message'].setText(_('Could not open the content list.'))
+                if getattr(self, '_closed', True) is False:
+                    self['message'].setText(_('Could not open the content list.'))
             return
         terms = query.split()
         matches = []
@@ -4291,8 +4737,8 @@ class VODBrowserMethods(DiscoveryVODMethods):
             return
         opener(self._series_search_choice, ChoiceBox, title=_('Search'), list=matches)
 
-    def _series_search_choice(self, choice):
-        if not choice:
+    def _series_search_choice(self, choice=None, *unused):
+        if getattr(self, '_closed', True) is not False or not choice:
             return
         try:
             index = choice[1]
@@ -4338,12 +4784,10 @@ class VODBrowserMethods(DiscoveryVODMethods):
                     pass
 
     def _series_search_closed(self, *args):
-        if self._closed or not self._series_search_child_open:
+        if getattr(self, '_closed', True) is not False or not self._series_search_child_open:
             return
-        child = self._series_search_child
         self._series_search_child = None
         self._series_search_child_open = False
-        self._series_search_drain_event = getattr(child, '_provider_workers_idle', None)
         self._resume_series_after_search()
 
     def _resume_series_after_search(self):

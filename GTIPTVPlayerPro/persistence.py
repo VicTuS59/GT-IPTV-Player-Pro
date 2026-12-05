@@ -164,11 +164,11 @@ class PersistenceWriter:
             self._latest[key] = (ticket, value)
             attribute = "_subtitle_thread" if subtitle else "_thread"
             if getattr(self, attribute) is None:
-                thread = threading.Thread(target=self._run, args=(subtitle,), name="GT-Persistence-Sub" if subtitle else "GT-Persistence", daemon=True)
-                setattr(self, attribute, thread)
                 try:
+                    thread = threading.Thread(target=self._run, args=(subtitle,), name="GT-Persistence-Sub" if subtitle else "GT-Persistence", daemon=True)
+                    setattr(self, attribute, thread)
                     thread.start()
-                except (RuntimeError, OSError):
+                except (RuntimeError, OSError, MemoryError):
                     setattr(self, attribute, None)
                     self._pending.pop(key, None)
                     self._latest.pop(key, None)
@@ -266,31 +266,37 @@ def _commit_resume(work):
 
 
 def queue_playback_save(store, key, position, length, item=None, account_scope=""):
-    # Content objects contain plain provider data. Capture it before a zap can
-    # mutate the player's selected item, and never retain a Screen in this job.
     if position < 0 or length <= 0:
         return False
-    item = deepcopy(item)
-    value = {"position": position, "length": length, "updated_at": int(time.time())}
-    if item is not None:
-        from .playback import resume_item_metadata
-        metadata = resume_item_metadata(item)
+    from .playback import resume_item_metadata
+
+    try:
+        # Capture just the persisted metadata on the GUI thread. A playable
+        # item can also own a client, cancellation state and network locks.
+        metadata = resume_item_metadata(item) if item is not None else None
+        account_scope = str(account_scope or "")
+        value = {"position": position, "length": length, "updated_at": int(time.time())}
         if metadata:
             value["item"] = metadata
-    if account_scope:
-        value["account_scope"] = str(account_scope)
-    def save():
-        if item is None:
-            return _commit_resume(lambda: store.save(key, position, length))
-        return _commit_resume(lambda: store.save(key, position, length, item=item, account_scope=account_scope))
-    try:
+        if account_scope:
+            value["account_scope"] = account_scope
+
+        def save():
+            if metadata is None:
+                return _commit_resume(lambda: store.save(key, position, length))
+            return _commit_resume(lambda: store.save(key, position, length, item=metadata, account_scope=account_scope))
+
         return WRITER.submit(resume_write_key(store, key), save,
                              value=value)
-    except (RuntimeError, OSError) as error:
+    except (RuntimeError, OSError, MemoryError) as error:
         log_event("persistence", "queue-failed", error)
         return False
 
 
 def queue_playback_clear(store, key):
-    return WRITER.submit(resume_write_key(store, key), lambda: _commit_resume(lambda: store.clear(key)),
-                         value={"position": 0, "length": 0}, essential=True)
+    try:
+        return WRITER.submit(resume_write_key(store, key), lambda: _commit_resume(lambda: store.clear(key)),
+                             value={"position": 0, "length": 0}, essential=True)
+    except (RuntimeError, OSError, MemoryError) as error:
+        log_event("persistence", "queue-failed", error)
+        return False

@@ -9,7 +9,7 @@ from Components.Pixmap import Pixmap
 from .background import attach_native_alpha_pixmap
 from .channel_highlight import saved_selection_palette
 from .episode_design import episode_focus_assets
-from .i18n import _,localized_upper
+from .i18n import N_,_,localized_upper
 from .paths import plugin_path
 from .remote_footer import remote_action_text, skin_metadata, bind_layout_text
 from .selected_row_scroll import select_label
@@ -212,7 +212,8 @@ def settings_skin(width,height,px):
 
 SETTING_HELP={0:'Select the player used for live TV.',1:'Select the player used for movies.',2:'Select the player used for series.',
     3:'Enable or disable TMDb metadata enrichment.',4:'Press OK to enter or change the TMDb key.',
-    5:'Press OK to open the DVB EPG settings.',6:'Press OK to turn the category edit lock on or off.',8:'Open independent subtitle settings.'}
+    5:'Press OK to open the DVB EPG settings.',6:'Press OK to turn the category edit lock on or off.',8:'Open independent subtitle settings.',
+    17:N_('Use 1/3, 4/6 and 7/9 to skip in movies and series.')}
 
 class SettingsPresentation(object):
     def _setup_settings_presentation(self,scale,items,move_items):

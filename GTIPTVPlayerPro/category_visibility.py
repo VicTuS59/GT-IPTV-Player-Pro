@@ -102,3 +102,13 @@ def filter_hidden_category_items(items, hidden_ids, category_id=""):
 def category_filter_active(hidden_ids):
     return isinstance(hidden_ids, CategoryVisibility)
 
+
+def search_category_visibility(categories, hidden_ids):
+    """Require positive membership in a visible category when manual hides exist."""
+    if not hidden_ids or category_filter_active(hidden_ids):
+        return hidden_ids
+    known = _hidden_category_match_ids(
+        categories, (category.category_id for category in categories)
+    )
+    return CategoryVisibility(hidden_ids, known.difference(hidden_ids), known, ())
+

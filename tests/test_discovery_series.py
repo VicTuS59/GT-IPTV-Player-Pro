@@ -170,12 +170,11 @@ class DiscoveryProviderTests(unittest.TestCase):
         source = Path(discovery.__file__).with_name('browser_vod.py')
         tree = ast.parse(source.read_bytes())
         base = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'GTAllMoviesSearchScreen')
-        names = ('_search_page_worker', '_release_search_page', '_queue_search_event', '_provider_worker_finished')
-        namespace = dict(_movie_search_text=discovery._movie_search_text)
+        names = ('_search_page_worker', '_release_search_page', '_queue_search_event', '_launch_provider_worker')
+        namespace = dict(_movie_search_text=discovery._movie_search_text, threading=threading)
         methods = [node for node in base.body if isinstance(node, ast.FunctionDef) and node.name in names]
         exec(compile(ast.Module(body=methods, type_ignores=[]), str(source), 'exec'), namespace)
         attrs = {name: namespace[name] for name in names}
-        attrs['_release_search_page'] = staticmethod(attrs['_release_search_page'])
         Screen = type('GTAllMoviesSearchScreen', (), attrs)
         namespace['GTAllMoviesSearchScreen'] = Screen
         screen = Screen()
@@ -188,19 +187,24 @@ class DiscoveryProviderTests(unittest.TestCase):
         screen._events = []
         screen._search_generation = 1
         screen._provider_worker_lock = threading.Lock()
-        screen._provider_worker_count = 1
+        screen._provider_workers_pending = set()
         screen._provider_workers_idle = threading.Event()
         screen._discovery_series_lookup = discovery.series_lookup(SHOW)
-        screen._search_page_worker(1, 'Karanlık', 1, SimpleNamespace(check=lambda: None))
-        self.assertTrue(screen._provider_workers_idle.is_set())
+        screen._launch_provider_worker(screen._search_page_worker, 1, 'Karanlık', 1, SimpleNamespace(check=lambda: None))
+        self.assertTrue(screen._provider_workers_idle.wait(3))
         self.assertEqual(len(screen._events), 1)
         result = screen._events[0]
         self.assertEqual(result[:3], ('page', 1, 1))
         self.addCleanup(result[3].items.close)
         self.assertEqual(result[3].items[0].stream_id, '13')
+        release = threading.Event()
+        idle = screen._provider_workers_idle
+        screen._launch_provider_worker(release.wait, 3)
+        self.assertFalse(idle.is_set())
         screen.__dict__.clear()
         screen._queue_search_event(result)
-        screen._provider_worker_finished()
+        release.set()
+        self.assertTrue(idle.wait(3))
         self.assertTrue(result[3].items.closed)
 
     def test_compact_catalog_also_matches_and_keeps_stalker_provider_ids(self):
@@ -243,7 +247,8 @@ class DiscoveryProviderTests(unittest.TestCase):
         tree = ast.parse(source.read_bytes())
         base, series = (next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == name)
                         for name in ('GTAllMoviesSearchScreen', 'GTAllSeriesSearchScreen'))
-        names = ('_release_search_results', '_discard_stale_catalog_results', '_series_episode_closed')
+        names = ('_release_search_results', '_discard_stale_catalog_results', '_series_episode_closed',
+                 '_arm_search_poll')
         methods = [node for cls in (base, series) for node in cls.body
                    if isinstance(node, ast.FunctionDef) and node.name in names]
         namespace = {}
@@ -263,6 +268,7 @@ class DiscoveryProviderTests(unittest.TestCase):
         screen._start_catalog = Mock()
         screen._series_episode_closed()
         screen._start_catalog.assert_not_called()
+        screen._poll_timer.start.assert_not_called()
         self.assertEqual(screen._results[0].stream_id, '19')
 
         screen._catalog_page_complete = False
@@ -270,10 +276,12 @@ class DiscoveryProviderTests(unittest.TestCase):
         def rebuild():
             self.assertEqual(screen._results, [])
             self.assertTrue(index.prepare(force=True)['complete'])
+            return True
 
         screen._start_catalog = Mock(side_effect=rebuild)
         screen._series_episode_closed()
         screen._start_catalog.assert_called_once()
+        screen._poll_timer.start.assert_called_once_with(60, True)
         self.assertTrue(screen._catalog_refresh_pending)
         self.assertEqual(screen._results, [])
 

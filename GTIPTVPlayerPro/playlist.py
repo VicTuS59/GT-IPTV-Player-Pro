@@ -222,6 +222,7 @@ class ServerHealth(object):
         category_count=None,
         cache_age="",
         modified="",
+        dns_warning="",
     ):
         self.status = status
         self.latency_ms = latency_ms
@@ -242,6 +243,7 @@ class ServerHealth(object):
         self.category_count = category_count
         self.cache_age = str(cache_age or "")
         self.modified = str(modified or "")
+        self.dns_warning = str(dns_warning or "")
 
     def connection_text(self):
         if self.active_connections is None and self.max_connections is None:
@@ -1752,6 +1754,7 @@ def check_source_health(
         category_count=diagnostic.get("categories"),
         cache_age=_m3u_cache_age_text(diagnostic.get("cached_at")),
         modified=modified,
+        dns_warning=diagnostic.get("dns_warning"),
     )
 
 

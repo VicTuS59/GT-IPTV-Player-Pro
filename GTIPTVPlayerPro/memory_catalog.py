@@ -554,6 +554,7 @@ class MemoryCatalog:
         page, page_size = max(1, int(page)), max(1, min(100, int(page_size)))
         terms = tuple(term.encode("utf-8") for term in
                       _movie_search_text(query).replace("\x00", " ")[:240].split())[:30]
+        category_id = str(getattr(self.owner, "browse_category", "") or "")
         rows, total = [], 0
         start = (page - 1) * page_size
         with self.session.lock:
@@ -564,7 +565,11 @@ class MemoryCatalog:
                        frozenset(getattr(hidden, "allowed", ())), frozenset(getattr(hidden, "known", ())))
                 cached = self.session.queries.get(key)
                 if cached is None:
-                    permitted = tuple(category_ids_visible(group, hidden) for group in generation.rows.groups)
+                    permitted = tuple(
+                        (not category_id or category_id in group)
+                        and category_ids_visible(group, hidden, category_id)
+                        for group in generation.rows.groups
+                    )
                     matches = array("I", self.matching_positions(generation.rows, terms, permitted, token, discovery))
                     cost = sys.getsizeof(matches) + 512 + sum(sys.getsizeof(term) for term in terms)
                     if discovery:
@@ -588,7 +593,7 @@ class MemoryCatalog:
                 total = len(matches)
                 for position in matches[start:start + page_size]:
                     self.check(token)
-                    item = self.hydrate(generation.rows.record(position))
+                    item = self.hydrate(generation.rows.record(position), category_id)
                     if item is not None:
                         rows.append(item)
             result = MovieSearchPage(rows, page, page_size, total, total > page * page_size, source="catalog")
@@ -611,7 +616,9 @@ class MemoryCatalog:
                 result.has_more = False
                 result.progress_preview = True
                 return result
-            full = CategoryContentList(self, '', hidden, token=token, search_terms=terms, discovery=discovery)
+            category_id = getattr(self.owner, 'browse_category', '') or ''
+            full = CategoryContentList(self, category_id, hidden, token=token,
+                search_terms=terms, discovery=discovery)
             try:
                 self.check(token)
                 result = MovieSearchPage(page_size=max(1, len(full)),

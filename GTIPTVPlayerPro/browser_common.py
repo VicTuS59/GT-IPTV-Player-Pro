@@ -320,8 +320,17 @@ ASYNC_FOOTER_ITEMS = (footer_item('up_down', 'select'), footer_item('left_right'
 CONTINUE_FOOTER_ITEMS = (footer_item('arrows', 'navigate', 1.15), footer_item('ok', 'continue'), footer_item('red', 'remove'), footer_item('green', 'refresh'), footer_item('exit', 'back'))
 FAVORITES_FOOTER_ITEMS = (footer_item('arrows', 'navigate', 1.05), footer_item('channel', 'page', 1.0), footer_item('ok', 'open', 0.78), footer_item('red', 'remove_favorite', 1.05), footer_item('yellow', 'move', 0.82), footer_item('green', 'refresh', 0.82), footer_item('blue', 'filter', 0.78), footer_item('exit', 'back', 0.74))
 FAVORITES_MOVE_FOOTER_ITEMS = (footer_item('arrows', 'move', 1.05), footer_item('channel', 'move_page', 1.0), footer_item('ok', 'save', 0.78), footer_item('', '', 1.05), footer_item('', '', 0.82), footer_item('', '', 0.82), footer_item('', '', 0.78), footer_item('exit', 'cancel', 0.74))
-LIVE_CATEGORY_FOOTER_ITEMS = (footer_item('up_down', 'select'), footer_item('left_right', 'page'), footer_item('ok', 'channel_list', 1.25), footer_item('green', 'refresh'), footer_item('blue', 'edit', 0.88), footer_item('menu', 'settings'), footer_item('exit', 'back', 0.8))
-M3U_LIVE_CATEGORY_FOOTER_ITEMS = (footer_item('up_down', 'select'), footer_item('left_right', 'page'), footer_item('ok', 'channel_list', 1.2), footer_item('green', 'refresh'), footer_item('yellow', 'edit', 0.88), footer_item('blue', 'search', 0.9), footer_item('menu', 'settings'), footer_item('exit', 'back', 0.8))
+LIVE_CATEGORY_FOOTER_ITEMS = (
+    footer_item('up_down', 'select'), footer_item('left_right', 'page'),
+    footer_item('ok', 'channel_list', 1.25), footer_item('green', 'refresh'),
+    footer_item('blue', 'edit', 0.88), footer_item('exit', 'back', 0.8),
+)
+M3U_LIVE_CATEGORY_FOOTER_ITEMS = (
+    footer_item('up_down', 'select'), footer_item('left_right', 'page'),
+    footer_item('ok', 'channel_list', 1.2), footer_item('green', 'refresh'),
+    footer_item('yellow', 'edit', 0.88), footer_item('blue', 'search', 0.9),
+    footer_item('exit', 'back', 0.8),
+)
 MOVIE_FOOTER_ITEMS = (footer_item('arrows', 'navigate', 1.1), footer_item('channel', 'page', 0.95), footer_item('ok', 'play', 0.82), footer_item('red', 'favorite', 0.9), footer_item('green', 'refresh', 0.85), footer_item('yellow', 'edit', 0.85), footer_item('blue', 'search', 0.9), footer_item('menu', 'download', 1.0), footer_item('exit', 'back', 0.86))
 ALL_MOVIES_SEARCH_FOOTER_ITEMS = (footer_item('arrows', 'navigate', 1.1), footer_item('ok', 'play', 0.86), footer_item('red', 'favorite', 0.92), footer_item('green', 'refresh', 0.88), footer_item('blue', 'search', 0.88), footer_item('menu', 'download', 1.0), footer_item('exit', 'back', 0.86))
 ALL_SERIES_SEARCH_FOOTER_ITEMS = (footer_item('arrows', 'navigate', 1.1), footer_item('ok', 'open', 0.86), footer_item('red', 'favorite', 0.92), footer_item('green', 'refresh', 0.88), footer_item('blue', 'search', 0.88), footer_item('menu', 'download', 1.0), footer_item('exit', 'back', 0.86))
@@ -834,7 +843,8 @@ def _wrap_live_summary(text, capacity, fits=None):
 class GTAsyncListScreen(Screen):
     page_size = 10
 
-    def __init__(self, session, screen_name, title, breadcrumb, frameless_footer=False):
+    def __init__(self, session, screen_name, title, breadcrumb, frameless_footer=False,
+                 *, fit_horizontal_footer=False):
         generic_skin = not getattr(self, 'skin', None)
         if generic_skin:
             self.page_size = visible_count(10)
@@ -887,7 +897,9 @@ class GTAsyncListScreen(Screen):
         self['message'] = Label('')
         self['footer'] = Label('')
         if standard_footer:
-            install_remote_footer(self, footer_items, slot_count=max(len(footer_items), len(footer_alternate_items)), stacked=footer_stacked)
+            install_remote_footer(
+                self, footer_items, slot_count=max(len(footer_items), len(footer_alternate_items)),
+                stacked=footer_stacked, fit_horizontal=fit_horizontal_footer)
         self['actions'] = ActionMap(['OkCancelActions', 'DirectionActions', 'ColorActions'], {'ok': self.open_selected, 'cancel': self.close, 'up': self.move_up, 'down': self.move_down, 'upRepeated': self.move_up, 'downRepeated': self.move_down, 'left': self.page_up, 'right': self.page_down, 'leftRepeated': self.page_up, 'rightRepeated': self.page_down, 'green': self.start_load, 'red': self.close}, -1)
         if hasattr(self, 'onShown'):
             self.onShown.append(self._start_initial_load)

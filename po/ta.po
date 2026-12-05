@@ -4469,3 +4469,853 @@ msgstr "பயனர்கள் தங்கள் mHub v2 மூல முக�
 
 msgid "Weather data by Open-Meteo.com — CC BY 4.0"
 msgstr "வானிலைத் தரவு Open-Meteo.com வழங்கியது — CC BY 4.0"
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "Could not resolve the server name. Check your device's network and DNS settings."
+msgstr "சேவையகத்தின் பெயரைத் தீர்மானிக்க முடியவில்லை. சாதனத்தின் பிணைய மற்றும் DNS அமைப்புகளைச் சரிபார்க்கவும்."
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "DNS returned an unusable IP address for this server. Check the DNS settings on your device or router."
+msgstr "பயன்படுத்த முடியாத IP முகவரியை DNS தந்தது. சாதனம் அல்லது திசைவியின் DNS அமைப்புகளைச் சரிபார்க்கவும்."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search Selected Category"
+msgstr "தேர்ந்தெடுத்த வகையில் தேடு"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search in Selected Categories"
+msgstr "தேர்ந்தெடுத்த வகைகளில் தேடு"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Select at least one category."
+msgstr "குறைந்தது ஒரு வகையையாவது தேர்ந்தெடுக்கவும்."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected categories"
+msgstr "தேர்ந்தெடுத்த வகைகள்"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected"
+msgstr "தேர்ந்தவை"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "{count} selected"
+msgstr "{count} தேர்வு"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "+{count} more category"
+msgid_plural "+{count} more categories"
+msgstr[0] "+{count} கூடுதல் வகை"
+msgstr[1] "+{count} கூடுதல் வகைகள்"
+
+#: ../GTIPTVPlayerPro/main.py:3654
+msgid "Classic number key skipping"
+msgstr "எண் பொத்தான்களுடன் வழக்கமான நேரத் தாவல்"
+
+#: ../GTIPTVPlayerPro/utility_design.py:216
+msgid "Use 1/3, 4/6 and 7/9 to skip in movies and series."
+msgstr "திரைப்படங்கள் மற்றும் தொடர்களில் தாவ 1/3, 4/6, 7/9 பொத்தான்களைப் பயன்படுத்தவும்."
+
+#: ../GTIPTVPlayerPro/browser_player.py:3830
+msgid "Change playback engine"
+msgstr "இயக்க இயந்திரத்தை மாற்று"
+
+#: ../GTIPTVPlayerPro/mhub.py:62
+msgid "Action (genre)"
+msgstr "அதிரடி"
+
+#: ../GTIPTVPlayerPro/mhub.py:63
+msgid "Adventure (genre)"
+msgstr "சாகசம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:64
+msgid "Animation (genre)"
+msgstr "அசைவூட்டம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:65
+msgid "Comedy (genre)"
+msgstr "நகைச்சுவை"
+
+#: ../GTIPTVPlayerPro/mhub.py:66
+msgid "Crime (genre)"
+msgstr "குற்றம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:67
+msgid "Documentary (genre)"
+msgstr "ஆவணப்படம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:68
+msgid "Drama (genre)"
+msgstr "நாடகம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:69
+msgid "Family (genre)"
+msgstr "குடும்பம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:70
+msgid "Fantasy (genre)"
+msgstr "கற்பனை"
+
+#: ../GTIPTVPlayerPro/mhub.py:71
+msgid "History (genre)"
+msgstr "வரலாறு"
+
+#: ../GTIPTVPlayerPro/mhub.py:72
+msgid "Horror (genre)"
+msgstr "திகில்"
+
+#: ../GTIPTVPlayerPro/mhub.py:73
+msgid "Music (genre)"
+msgstr "இசை"
+
+#: ../GTIPTVPlayerPro/mhub.py:74
+msgid "Mystery (genre)"
+msgstr "மர்மம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:75
+msgid "Romance (genre)"
+msgstr "காதல்"
+
+#: ../GTIPTVPlayerPro/mhub.py:76
+msgid "Science Fiction (genre)"
+msgstr "அறிவியல் புனைகதை"
+
+#: ../GTIPTVPlayerPro/mhub.py:77
+msgid "TV Movie (genre)"
+msgstr "தொலைக்காட்சித் திரைப்படம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:78
+msgid "Thriller (genre)"
+msgstr "பரபரப்பு"
+
+#: ../GTIPTVPlayerPro/mhub.py:79
+msgid "War (genre)"
+msgstr "போர்"
+
+#: ../GTIPTVPlayerPro/mhub.py:80
+msgid "Western (genre)"
+msgstr "வெஸ்டர்ன்"
+
+#: ../GTIPTVPlayerPro/mhub.py:81
+msgid "Action & Adventure (genre)"
+msgstr "அதிரடி மற்றும் சாகசம்"
+
+#: ../GTIPTVPlayerPro/mhub.py:82
+msgid "Kids (genre)"
+msgstr "சிறுவர்கள்"
+
+#: ../GTIPTVPlayerPro/mhub.py:83
+msgid "News (genre)"
+msgstr "செய்திகள்"
+
+#: ../GTIPTVPlayerPro/mhub.py:84
+msgid "Reality (genre)"
+msgstr "ரியாலிட்டி நிகழ்ச்சி"
+
+#: ../GTIPTVPlayerPro/mhub.py:85
+msgid "Sci-Fi & Fantasy (genre)"
+msgstr "அறிவியல் புனைகதை மற்றும் கற்பனை"
+
+#: ../GTIPTVPlayerPro/mhub.py:86
+msgid "Soap (genre)"
+msgstr "தினசரித் தொடர்"
+
+#: ../GTIPTVPlayerPro/mhub.py:87
+msgid "Talk (genre)"
+msgstr "உரையாடல் நிகழ்ச்சி"
+
+#: ../GTIPTVPlayerPro/mhub.py:88
+msgid "War & Politics (genre)"
+msgstr "போர் மற்றும் அரசியல்"
+
+#: ../GTIPTVPlayerPro/browser_player.py:951
+msgid "Start over"
+msgstr "தொடக்கத்திலிருந்து இயக்கு"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:138
+msgid "Account being tested"
+msgstr "சோதிக்கப்படும் கணக்கு"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Account information"
+msgstr "கணக்குத் தகவல்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:145
+msgid "Accounts are checked in order."
+msgstr "கணக்குகள் வரிசையாகச் சரிபார்க்கப்படும்."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Active / Maximum"
+msgstr "செயலில் / அதிகபட்சம்"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Alphabetical (A–Z)"
+msgstr "அகரவரிசை (A–Z)"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:12
+msgid "Alphabetical (Z–A)"
+msgstr "அகரவரிசை (Z–A)"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:503
+msgid "Application information"
+msgstr "செயலி விவரங்கள்"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Automatically play the next video."
+msgstr "அடுத்த காணொளியைத் தானாக இயக்கு."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "A–Z"
+msgstr "A–Z"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:361
+msgid "Broadcast language"
+msgstr "ஒளிபரப்பு மொழி"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:414
+msgid "Broadcast schedule"
+msgstr "ஒளிபரப்பு அட்டவணை"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:426
+msgid "Changes are applied when you press GREEN."
+msgstr "பச்சை பொத்தானை அழுத்தும்போது மாற்றங்கள் செயல்படுத்தப்படும்."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1768
+msgid "Channel moved."
+msgstr "சேனல் நகர்த்தப்பட்டது."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:58
+msgid "Choose a movie, then search in IPTV."
+msgstr "ஒரு திரைப்படத்தைத் தேர்ந்தெடுத்து IPTV-இல் தேடுங்கள்."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:59
+msgid "Choose a series, then search in IPTV."
+msgstr "ஒரு தொடரைத் தேர்ந்தெடுத்து IPTV-இல் தேடவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:377
+msgid "Choose download folder"
+msgstr "பதிவிறக்கக் கோப்புறையைத் தேர்ந்தெடு"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:175
+msgid "Choose file"
+msgstr "கோப்பைத் தேர்ந்தெடு"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:236
+msgid "Choose the source name and location."
+msgstr "மூலத்தின் பெயரையும் இருப்பிடத்தையும் தேர்ந்தெடுக்கவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:346
+msgid "Compatibility"
+msgstr "இணக்கத்தன்மை"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:286
+msgid "Continue from where you left off."
+msgstr "நிறுத்திய இடத்திலிருந்து தொடரவும்."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1115
+msgid "Could not open the country list."
+msgstr "நாடுகளின் பட்டியலைத் திறக்க முடியவில்லை."
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:20
+msgid "Could not resolve the YouTube video link. Check the connection or try another video."
+msgstr "YouTube காணொளி இணைப்பைப் பெற முடியவில்லை. இணைப்பைச் சரிபார்க்கவும் அல்லது வேறு காணொளியை முயற்சிக்கவும்."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1765 ../GTIPTVPlayerPro/browser_live.py:1847
+msgid "Could not save channel order."
+msgstr "சேனல் வரிசையைச் சேமிக்க முடியவில்லை."
+
+#: ../GTIPTVPlayerPro/content_sort.py:27
+msgid "Could not save sorting preference."
+msgstr "வரிசை விருப்பத்தைச் சேமிக்க முடியவில்லை."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:26
+msgid "Could not search for a trailer. Please try again."
+msgstr "முன்னோட்டத்தைத் தேட முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:903
+msgid "Country"
+msgstr "நாடு"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:596
+#, python-brace-format
+msgid "Created by {}"
+msgstr "உருவாக்கம்: {}"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:177 ../GTIPTVPlayerPro/search_file_presentation.py:182
+msgid "Current location"
+msgstr "தற்போதைய இடம்"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:881
+msgid "Custom URL"
+msgstr "தனிப்பயன் URL"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Direct HTTP(S) M3U playlist address."
+msgstr "M3U இயக்கப்பட்டியலின் நேரடி HTTP(S) முகவரி."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:165 ../GTIPTVPlayerPro/discovery_ui.py:186 ../GTIPTVPlayerPro/discovery_ui.py:208
+#: ../GTIPTVPlayerPro/discovery_ui.py:571 ../GTIPTVPlayerPro/discovery_ui.py:1081 ../GTIPTVPlayerPro/main.py:515
+msgid "Discover"
+msgstr "கண்டறியுங்கள்"
+
+#: ../GTIPTVPlayerPro/downloads_ui.py:213 ../GTIPTVPlayerPro/downloads_ui.py:661 ../GTIPTVPlayerPro/utility_pages.py:358
+msgid "Download history"
+msgstr "பதிவிறக்க வரலாறு"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Duration"
+msgstr "கால அளவு"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:211
+msgid "DVB channel"
+msgstr "DVB சேனல்"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:10 ../GTIPTVPlayerPro/vod_discovery.py:463 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:676
+msgid "Edit categories"
+msgstr "வகைகளைத் திருத்து"
+
+#: ../GTIPTVPlayerPro/front_panel.py:139
+msgid "Elapsed"
+msgstr "கடந்தது"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:199
+msgid "Enable or disable the external XMLTV guide."
+msgstr "வெளிப்புற XMLTV வழிகாட்டியை இயக்கு அல்லது முடக்கு."
+
+#: ../GTIPTVPlayerPro/mhub_ui.py:154 ../GTIPTVPlayerPro/utility_pages.py:430
+msgid "Enter the server URL supplied by your provider."
+msgstr "வழங்குநர் கொடுத்த சேவையக URL-ஐ உள்ளிடவும்."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:197 ../GTIPTVPlayerPro/utility_pages.py:463
+msgid "EPG information"
+msgstr "EPG தகவல்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:191
+#, python-brace-format
+msgid "Every {}"
+msgstr "ஒவ்வொரு {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Field information"
+msgstr "புலத் தகவல்"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:180
+msgid "File filter"
+msgstr "கோப்பு வடிகட்டி"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:178
+msgid "Folders and files"
+msgstr "கோப்புறைகளும் கோப்புகளும்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Frame rate"
+msgstr "சட்டக வீதம்"
+
+#: ../GTIPTVPlayerPro/vod_light.py:218
+msgid "Full summary"
+msgstr "முழுச் சுருக்கம்"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:28
+msgid "Gaming"
+msgstr "வீடியோ விளையாட்டுகள்"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:191
+msgid "General trailer"
+msgstr "பொதுவான முன்னோட்டம்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:225 ../GTIPTVPlayerPro/broadcast_presentation.py:254 ../GTIPTVPlayerPro/search_file_presentation.py:96
+#: ../GTIPTVPlayerPro/seven_presentation.py:123 ../GTIPTVPlayerPro/utility_pages.py:367
+msgid "Hold MENU for 3 seconds: Web interface"
+msgstr "MENU-ஐ 3 வினாடிகள் பிடிக்கவும்: இணைய இடைமுகம்"
+
+#: ../GTIPTVPlayerPro/dvb_epg_ui.py:766
+msgid "Independent EPG source"
+msgstr "தனித்த EPG மூலம்"
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Last added"
+msgstr "புதிதாகச் சேர்க்கப்பட்டவை"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:276 ../GTIPTVPlayerPro/youtube_live_ui.py:322
+msgid "Live broadcasts"
+msgstr "நேரலை ஒளிபரப்புகள்"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:253
+msgid "Live TV categories"
+msgstr "நேரலைத் தொலைக்காட்சி வகைகள்"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Location information"
+msgstr "இடத் தகவல்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:212
+msgid "Mapping"
+msgstr "இணைத்தல்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:301
+msgid "Match highlights"
+msgstr "போட்டி சிறப்புக் காட்சிகள்"
+
+#: ../GTIPTVPlayerPro/browser_live.py:1735 ../GTIPTVPlayerPro/sorting_ui.py:104
+msgid "Move channel"
+msgstr "சேனலை நகர்த்து"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Movie library"
+msgstr "திரைப்பட நூலகம்"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Movie name"
+msgstr "திரைப்படப் பெயர்"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:29
+msgid "Music"
+msgstr "இசை"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Newest added"
+msgstr "புதிதாகச் சேர்க்கப்பட்டவை"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:30
+msgid "News"
+msgstr "செய்திகள்"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "Next episode information is unavailable."
+msgstr "அடுத்த அத்தியாயத்தின் தகவல் கிடைக்கவில்லை."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:152
+msgid "No account selected"
+msgstr "கணக்கு தேர்ந்தெடுக்கப்படவில்லை"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:407
+msgid "No backup file selected"
+msgstr "காப்புப் பிரதிக் கோப்பு தேர்ந்தெடுக்கப்படவில்லை"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:21
+msgid "No compatible YouTube stream is available at or below the selected quality."
+msgstr "தேர்ந்தெடுத்த அல்லது அதைவிடக் குறைந்த தரத்தில் இணக்கமான YouTube ஸ்ட்ரீம் கிடைக்கவில்லை."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:394 ../GTIPTVPlayerPro/search_file_presentation.py:205 ../GTIPTVPlayerPro/search_file_presentation.py:208
+msgid "No files found."
+msgstr "கோப்புகள் எதுவும் இல்லை."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1107
+msgid "No FreeEPG countries are available."
+msgstr "FreeEPG இல் நாடுகள் எதுவும் கிடைக்கவில்லை."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:983 ../GTIPTVPlayerPro/series_trailer_ui.py:27
+msgid "No official trailer found."
+msgstr "அதிகாரப்பூர்வ முன்னோட்டம் கிடைக்கவில்லை."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:63
+msgid "No series found."
+msgstr "தொடர்கள் எதுவும் கிடைக்கவில்லை."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "No trailer found for the next episode."
+msgstr "அடுத்த அத்தியாயத்திற்கான முன்னோட்டம் கிடைக்கவில்லை."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:460
+msgid "Normal text"
+msgstr "சாதாரண உரை"
+
+#: ../GTIPTVPlayerPro/movie_catalog.py:20
+msgid "Not enough available RAM. Please try again."
+msgstr "போதுமான RAM நினைவகம் கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்."
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:384 ../GTIPTVPlayerPro/browser_episodes.py:427
+msgid "Not watched"
+msgstr "பார்க்கப்படவில்லை"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:494
+msgid "On the Air"
+msgstr "தற்போது ஒளிபரப்பில்"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:183
+msgid "Open the folder containing your playlist."
+msgstr "உங்கள் இயக்கப் பட்டியல் உள்ள கோப்புறையைத் திறக்கவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389 ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Open this folder to browse its contents."
+msgstr "உள்ளடக்கத்தைப் பார்க்க இந்தக் கோப்புறையைத் திறக்கவும்."
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Original"
+msgstr "அசல் வரிசை"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:262
+#, python-brace-format
+msgid "Page {} / {}"
+msgstr "பக்கம் {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:285
+msgid "Playback information"
+msgstr "இயக்கத் தகவல்"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:176
+msgid "Playlist · Device, USB or mounted network storage · TXT / .txt"
+msgstr "இயக்கப் பட்டியல் · சாதனம், USB அல்லது இணைக்கப்பட்ட பிணையச் சேமிப்பு · TXT / .txt"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:458
+msgid "Press BLUE to enter another channel name."
+msgstr "வேறொரு சேனல் பெயரை உள்ளிட நீல பொத்தானை அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Press GREEN or OK to select this playlist."
+msgstr "இந்த இயக்கப் பட்டியலைத் தேர்ந்தெடுக்க பச்சை அல்லது OK-ஐ அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:251
+msgid "Press GREEN to save the source."
+msgstr "மூலத்தைச் சேமிக்க பச்சை பொத்தானை அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Press GREEN to use this folder."
+msgstr "இந்தக் கோப்புறையைப் பயன்படுத்த பச்சை பொத்தானை அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Press OK to download the selected subtitle."
+msgstr "தேர்ந்தெடுத்த வசனவரியைப் பதிவிறக்க OK அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:432
+msgid "Press OK to edit"
+msgstr "திருத்த OK-ஐ அழுத்தவும்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Press OK to load this subtitle."
+msgstr "இந்த வசனவரியை ஏற்ற OK அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to play the selected video."
+msgstr "தேர்ந்தெடுத்த காணொளியை இயக்க OK அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to search again."
+msgstr "மீண்டும் தேட OK அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:491
+msgid "Press OK to select this location."
+msgstr "இந்த இருப்பிடத்தைத் தேர்ந்தெடுக்க OK அழுத்தவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:425
+msgid "Press OK to show or hide the category. Mark categories with RED to move them together."
+msgstr "வகையைக் காட்ட அல்லது மறைக்க OK அழுத்தவும். வகைகளை ஒன்றாக நகர்த்த சிவப்பு பொத்தானால் குறிக்கவும்."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:436
+msgid "Programme information"
+msgstr "நிகழ்ச்சித் தகவல்"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Protocol"
+msgstr "நெறிமுறை"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Provider order"
+msgstr "வழங்குநர் வரிசை"
+
+#: ../GTIPTVPlayerPro/welcome_design.py:124 ../GTIPTVPlayerPro/welcome_design.py:131
+msgid "Ready to watch?"
+msgstr "பார்க்கத் தயாரா?"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Release"
+msgstr "பதிப்பு"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Release date (newest first)"
+msgstr "வெளியீட்டுத் தேதி (புதியவை முதலில்)"
+
+#: ../GTIPTVPlayerPro/content_sort.py:19
+msgid "Saved manual order"
+msgstr "சேமித்த கைமுறை வரிசை"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Search for subtitles or change the filter."
+msgstr "வசனவரிகளைத் தேடவும் அல்லது வடிகட்டியை மாற்றவும்."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:457
+msgid "Search language follows the interface language."
+msgstr "தேடல் மொழி இடைமுக மொழியைப் பின்பற்றும்."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:148
+msgid "Searching for a trailer..."
+msgstr "முன்னோட்டம் தேடப்படுகிறது..."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:24
+msgid "Searching for the next episode trailer..."
+msgstr "அடுத்த அத்தியாயத்தின் முன்னோட்டம் தேடப்படுகிறது..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:310
+#, python-brace-format
+msgid "Season {} · Episode {}"
+msgstr "பருவம் {} · அத்தியாயம் {}"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:1039 ../GTIPTVPlayerPro/discovery_ui.py:1075 ../GTIPTVPlayerPro/m3u_epg_ui.py:877
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1111 ../GTIPTVPlayerPro/m3u_epg_ui.py:1175
+msgid "Select a country"
+msgstr "ஒரு நாட்டைத் தேர்ந்தெடுக்கவும்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Select a folder or subtitle file."
+msgstr "ஒரு கோப்புறை அல்லது வசனவரிக் கோப்பைத் தேர்ந்தெடுக்கவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Select a playlist from the receiver, USB or mounted network storage."
+msgstr "பெறுநர், USB அல்லது இணைக்கப்பட்ட பிணையச் சேமிப்பிலிருந்து இயக்கப்பட்டியலைத் தேர்ந்தெடுக்கவும்."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:431
+msgid "Select a TS or M3U8 output supported by the server."
+msgstr "சேவையகம் ஆதரிக்கும் TS அல்லது M3U8 வெளியீட்டைத் தேர்ந்தெடுக்கவும்."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Select the video playback quality."
+msgstr "காணொளி இயக்கத் தரத்தைத் தேர்ந்தெடுக்கவும்."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected account"
+msgstr "தேர்ந்தெடுத்த கணக்கு"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:420
+msgid "Selected category"
+msgstr "தேர்ந்தெடுத்த வகை"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:213
+msgid "Selected channel"
+msgstr "தேர்ந்தெடுத்த சேனல்"
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:359
+msgid "Selected episode"
+msgstr "தேர்ந்தெடுத்த அத்தியாயம்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:282
+msgid "Selected favorite"
+msgstr "தேர்ந்தெடுத்த விருப்பம்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected folder"
+msgstr "தேர்ந்தெடுத்த கோப்புறை"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:179 ../GTIPTVPlayerPro/utility_pages.py:459
+msgid "Selected item"
+msgstr "தேர்ந்தெடுத்த உருப்படி"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:486
+msgid "Selected location"
+msgstr "தேர்ந்தெடுத்த இருப்பிடம்"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected movie"
+msgstr "தேர்ந்தெடுத்த திரைப்படம்"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:284
+msgid "Selected playlist"
+msgstr "தேர்ந்தெடுத்த இயக்கப் பட்டியல்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected search"
+msgstr "தேர்ந்தெடுத்த தேடல்"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected series"
+msgstr "தேர்ந்தெடுத்த தொடர்"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected source"
+msgstr "தேர்ந்தெடுத்த மூலம்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:344 ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected subtitle"
+msgstr "தேர்ந்தெடுத்த வசனவரி"
+
+#: ../GTIPTVPlayerPro/utility_design.py:270 ../GTIPTVPlayerPro/utility_pages.py:473
+msgid "Selected value"
+msgstr "தேர்ந்தெடுத்த மதிப்பு"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected video"
+msgstr "தேர்ந்தெடுத்த காணொளி"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:61 ../GTIPTVPlayerPro/search_file_presentation.py:115
+msgid "Series information"
+msgstr "தொடரின் தகவல்"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Series library"
+msgstr "தொடர் நூலகம்"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Series name"
+msgstr "தொடரின் பெயர்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:161
+msgid "Server information"
+msgstr "சேவையகத் தகவல்"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:22
+msgid "ServiceApp / ExtEplayer3 is unavailable or cannot run. Install it and restart Enigma2."
+msgstr "ServiceApp / ExtEplayer3 கிடைக்கவில்லை அல்லது இயங்க முடியவில்லை. அதை நிறுவி Enigma2-ஐ மறுதொடக்கம் செய்யவும்."
+
+#: ../GTIPTVPlayerPro/utility_design.py:269 ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Setting information"
+msgstr "அமைப்புத் தகவல்"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1112
+msgid "Showing the saved country list."
+msgstr "சேமித்த நாடுகளின் பட்டியல் காட்டப்படுகிறது."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:60
+msgid "Similar Series"
+msgstr "ஒத்த தொடர்கள்"
+
+#: ../GTIPTVPlayerPro/main.py:3666
+msgid "Software update"
+msgstr "மென்பொருள் புதுப்பிப்பு"
+
+#: ../GTIPTVPlayerPro/vod_discovery.py:29
+msgid "Sort"
+msgstr "வரிசைப்படுத்து"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:11
+msgid "Sort categories"
+msgstr "வகைகளை வரிசைப்படுத்து"
+
+#: ../GTIPTVPlayerPro/content_sort.py:24
+msgid "Sort channels"
+msgstr "சேனல்களை வரிசைப்படுத்து"
+
+#: ../GTIPTVPlayerPro/content_sort.py:23
+msgid "Sort content"
+msgstr "உள்ளடக்கத்தை வரிசைப்படுத்து"
+
+#: ../GTIPTVPlayerPro/content_sort.py:22 ../GTIPTVPlayerPro/vod_discovery.py:30 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:677 ../GTIPTVPlayerPro/vod_light.py:1173 ../GTIPTVPlayerPro/vod_light.py:1178
+msgid "Sorting"
+msgstr "வரிசைப்படுத்தல்"
+
+#: ../GTIPTVPlayerPro/content_sort.py:26
+msgid "Sorting requires the complete category. Please wait or retry."
+msgstr "வரிசைப்படுத்த முழுப் பிரிவும் தேவை. காத்திருக்கவும் அல்லது மீண்டும் முயலவும்."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:246 ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Source information"
+msgstr "மூலத் தகவல்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:237
+msgid "Source location"
+msgstr "மூல இருப்பிடம்"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:31
+msgid "Sports"
+msgstr "விளையாட்டு"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Subtitle files: SRT / ASS / SSA / SUB / VTT"
+msgstr "வசனவரிக் கோப்புகள்: SRT / ASS / SSA / SUB / VTT"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:415
+msgid "Summary"
+msgstr "சுருக்கம்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:250
+msgid "Supported format"
+msgstr "ஆதரிக்கப்படும் வடிவம்"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:397
+msgid "Temporary local web session"
+msgstr "தற்காலிக உள்ளூர் இணைய அமர்வு"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:135
+msgid "Test status"
+msgstr "சோதனை நிலை"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:23
+msgid "The YouTube playback service is unavailable. Check the player settings."
+msgstr "YouTube இயக்கச் சேவை கிடைக்கவில்லை. இயக்கியின் அமைப்புகளைச் சரிபார்க்கவும்."
+
+#: ../GTIPTVPlayerPro/content_sort.py:25
+msgid "This source does not provide dates for this sort order."
+msgstr "இந்த வரிசைக்கு தேவையான தேதிகளை இந்த மூலம் வழங்கவில்லை."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Time"
+msgstr "நேரம்"
+
+#: ../GTIPTVPlayerPro/front_panel.py:140
+msgid "Total"
+msgstr "மொத்தம்"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:26
+msgid "Trying a compatible YouTube stream..."
+msgstr "இணக்கமான YouTube ஸ்ட்ரீம் முயற்சிக்கப்படுகிறது..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:189
+msgid "Update plan"
+msgstr "புதுப்பிப்புத் திட்டம்"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:437
+msgid "Use LEFT / RIGHT to change the value."
+msgstr "மதிப்பை மாற்ற இடது / வலது பயன்படுத்தவும்."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "View connected storage locations."
+msgstr "இணைக்கப்பட்ட சேமிப்பிடங்களைக் காண்க."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:195
+msgid "Waking from deep standby is disabled"
+msgstr "ஆழ்ந்த காத்திருப்பிலிருந்து எழுப்புதல் முடக்கப்பட்டுள்ளது"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:452
+msgid "Weather display settings"
+msgstr "வானிலை காட்சி அமைப்புகள்"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:248
+msgid "Web address"
+msgstr "இணைய முகவரி"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:214
+msgid "XMLTV channel"
+msgstr "XMLTV சேனல்"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:24
+msgid "YouTube playback did not start. Check the connection and player."
+msgstr "YouTube இயக்கம் தொடங்கவில்லை. இணைப்பையும் இயக்கியையும் சரிபார்க்கவும்."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "Z–A"
+msgstr "Z–A"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:137
+#, python-brace-format
+msgid "{} / {} completed"
+msgstr "{} / {} முடிந்தது"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:335
+#, python-brace-format
+msgid "{} categories · {} / {}"
+msgstr "{} வகைகள் · {} / {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:464
+#, python-brace-format
+msgid "{} channels · {} events"
+msgstr "{} சேனல்கள் · {} நிகழ்ச்சிகள்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} DVB services"
+msgstr "{} DVB சேவைகள்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} favorites · Page {} / {}"
+msgstr "{} விருப்பங்கள் · பக்கம் {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} items · {} / {} pages"
+msgstr "{} உருப்படிகள் · {} / {} பக்கங்கள்"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} mapped"
+msgstr "{} இணைக்கப்பட்டன"

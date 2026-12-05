@@ -5,8 +5,11 @@
 
 import time
 
+from .source_loader import connect_timer, stop_timer
+
 
 HOLD_SECONDS = 1.0
+_KEY_ERRORS = (AttributeError, TypeError, RuntimeError, OSError, MemoryError)
 
 
 class LiveZeroKey(object):
@@ -17,28 +20,38 @@ class LiveZeroKey(object):
         self._long = on_long
         self._prime_native = prime_native
         self._clock = clock or time.monotonic
-        self._timer = timer_factory()
-        signal = getattr(self._timer, "timeout", None)
-        connect = getattr(signal, "connect", None)
-        self._connection = (
-            connect(self._hold_expired) if callable(connect) else None
-        )
-        if not callable(connect):
-            self._timer.callback.append(self._hold_expired)
         self._pressed_at = None
         self._fired = False
         self._priming = False
         self._closed = False
+        self._timer = None
+        self._connection = None
+        try:
+            timer = timer_factory()
+            self._connection = connect_timer(timer, self._hold_expired)
+        except _KEY_ERRORS:
+            pass
+        else:
+            self._timer = timer
 
     def cancel(self):
-        self._timer.stop()
         self._pressed_at = None
         self._fired = False
+        stop_timer(self._timer)
 
     def close(self):
-        self.cancel()
         self._closed = True
+        self.cancel()
         self._connection = None
+
+    def _schedule_hold(self, remaining):
+        if self._timer is None:
+            return
+        try:
+            self._timer.start(max(1, int(remaining * 1000 + 0.999)), True)
+        except _KEY_ERRORS:
+            # Native repeat and release events can still complete the hold.
+            stop_timer(self._timer)
 
     def _hold_expired(self):
         if self._closed or self._pressed_at is None or self._fired:
@@ -48,10 +61,10 @@ class LiveZeroKey(object):
             return
         remaining = HOLD_SECONDS - (self._clock() - self._pressed_at)
         if remaining > 0:
-            self._timer.start(max(1, int(remaining * 1000 + 0.999)), True)
+            self._schedule_hold(remaining)
             return
         self._fired = True
-        self._timer.stop()
+        stop_timer(self._timer)
         self._long()
 
     def handle(self, flag):
@@ -64,7 +77,7 @@ class LiveZeroKey(object):
             if self._pressed_at is None:
                 self._pressed_at = self._clock()
                 self._fired = False
-                self._timer.start(int(HOLD_SECONDS * 1000), True)
+                self._schedule_hold(HOLD_SECONDS)
             return 1
         if self._pressed_at is None:
             # Stray releases/repeats must not reach the ordinary 0 ActionMap.
@@ -76,6 +89,8 @@ class LiveZeroKey(object):
             self._priming = True
             try:
                 self._prime_native()
+            except _KEY_ERRORS:
+                pass
             finally:
                 self._priming = False
         if flag in (1, 5):

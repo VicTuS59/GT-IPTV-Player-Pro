@@ -740,17 +740,7 @@ class MovieSubtitleController(object):
         elif action == "search":
             self._open_external_search()
         elif action == "online_synchronize":
-            generation = self._menu_generation
-            service_generation = self._service_generation
-            try:
-                opened = self.online.open_sync(
-                    on_finished=lambda: self._synchronization_finished(generation, service_generation)
-                )
-            except Exception:
-                self._notify(N_("Subtitle synchronization is unavailable on this image."))
-                opened = False
-            if not opened:
-                self._end_menu(generation)
+            self._open_online_synchronization()
         elif action == "synchronize":
             generation = self._menu_generation
             service_generation = self._service_generation
@@ -769,6 +759,26 @@ class MovieSubtitleController(object):
         else:
             self._end_menu()
 
+    def open_online_synchronization(self):
+        """Open independent timing controls directly from the player menu."""
+        if not self._begin_menu():
+            return False
+        return self._open_online_synchronization()
+
+    def _open_online_synchronization(self):
+        generation = self._menu_generation
+        service_generation = self._service_generation
+        try:
+            opened = self.online.open_sync(
+                on_finished=lambda: self._synchronization_finished(generation, service_generation)
+            )
+        except Exception:
+            self._notify(N_("Subtitle synchronization is unavailable on this image."))
+            opened = False
+        if not opened:
+            self._end_menu(generation)
+        return opened
+
     def adjust_online_timing(self, delta_ms=0, reset=False):
         """Numeric shortcuts never change embedded or SubsSupport tracks."""
         if self._closed or self._menu_open:
@@ -776,7 +786,9 @@ class MovieSubtitleController(object):
         return self.online.adjust_timing(delta_ms=delta_ms, reset=reset)
 
     def _synchronization_finished(self, generation, service_generation):
-        if not self._closed and service_generation == self._service_generation:
+        if self._closed or generation != self._menu_generation:
+            return
+        if service_generation == self._service_generation:
             if self.online.is_loaded:
                 self._changed(("online", self.online.renderer.loaded_path))
             elif self.bridge.is_loaded:

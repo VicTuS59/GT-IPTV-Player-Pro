@@ -7,15 +7,22 @@ spec=importlib.util.spec_from_file_location(NAME,P/'__init__.py',submodule_searc
 pkg=importlib.util.module_from_spec(spec);sys.modules[NAME]=pkg;spec.loader.exec_module(pkg)
 service=__import__(NAME+'.update_service',fromlist=['*'])
 loader=__import__(NAME+'.source_loader',fromlist=['*'])
+ui=__import__(NAME+'.ui_update',fromlist=['*'])
 tree=ast.parse((P/'update_ui.py').read_bytes())
 nodes=[node for node in tree.body if isinstance(node,(ast.ClassDef,ast.FunctionDef)) and node.name in
        ('UpdateMonitor','UpdateNotice','attach_update_notice')]
 OFFER=dict(manifest=dict(version='100.0.0-r0'))
 
 class Timer:
-    def __init__(self):self.callback=[];self.starts=[];self.active=False
-    def start(self,*args):self.starts.append(args);self.active=True
-    def stop(self):self.active=False
+    def __init__(self):
+        self.callback=[];self.starts=[];self.active=False
+        self.start_error=None;self.stop_error=None
+    def start(self,*args):
+        if self.start_error:raise self.start_error
+        self.starts.append(args);self.active=True
+    def stop(self):
+        if self.stop_error:raise self.stop_error
+        self.active=False
 
 class State:
     def __init__(self):self.value=dict(auto=True,skipped='',installed='')
@@ -37,6 +44,9 @@ def connect(timer,callback):timer.callback.append(callback)
 
 def namespace(reader=Reader,factory=Service):
     ns=dict(threading=threading,eTimer=Timer,connect=connect,SourceLoader=reader,UpdateService=factory,
+            NATIVE_TIMER_ERRORS=loader.NATIVE_TIMER_ERRORS,start_timer=loader.start_timer,
+            stop_timer=loader.stop_timer,log_event=Mock(),
+            restore_parent_after_open_failure=ui.restore_parent_after_open_failure,
             version_tuple=service.version_tuple,effective_version=service.effective_version,
             MessageBox=types.SimpleNamespace(TYPE_YESNO=1),message=lambda key:'Update available. Open updater?',
             GTSoftwareUpdateScreen=object())
@@ -115,6 +125,38 @@ class StartupTests(unittest.TestCase):
         self.assertFalse(monitor.prompt_open);self.assertEqual(monitor.notice_timer.starts[-1],(100,True))
         self.session.openWithCallback.side_effect=None;monitor._notify()
         self.assertEqual(monitor.service.state.read()['skipped'],OFFER['manifest']['version'])
+    def test_failed_dialog_restores_a_suspended_parent_without_retrying_on_show(self):
+        for confirmed in (False, True):
+            with self.subTest(confirmed=confirmed):
+                root=self.screen(entry=True);monitor=self.show(root)
+                self.session.dialog_stack=[]
+                def fail_open(*args, **kwargs):
+                    self.session.dialog_stack.append((root,True))
+                    self.session.in_exec=False
+                    root.execing=False
+                    raise MemoryError('dialog setup')
+                def pop_current():
+                    self.session.current_dialog,unused=self.session.dialog_stack.pop()
+                    self.session.in_exec=True
+                    root.execing=True
+                    self.show(root)
+                self.session.popCurrent=Mock(side_effect=pop_current)
+                opener=self.session.open if confirmed else self.session.openWithCallback
+                opener.reset_mock(side_effect=True)
+                opener.side_effect=fail_open
+                if confirmed:
+                    root._update_notice._reply(True)
+                    monitor._notify()
+                else:
+                    monitor.reader.run()
+                self.session.popCurrent.assert_called_once_with()
+                self.assertTrue(root.execing)
+                self.assertTrue(self.session.in_exec)
+                self.assertEqual(self.session.dialog_stack,[])
+                self.assertEqual(monitor.service.state.read()['skipped'],'')
+                self.assertFalse(monitor.prompt_open)
+                monitor._notify()
+                opener.assert_called_once()
     def test_confirmation_opens_updater_after_native_handoff_and_never_installs(self):
         root=self.screen(entry=True);monitor=self.show(root);monitor.reader.run()
         root.execing=False;self.session.in_exec=False
@@ -127,10 +169,45 @@ class StartupTests(unittest.TestCase):
         root._update_notice._reply(False);self.show(root)
         self.session.open.assert_not_called();self.session.openWithCallback.assert_called_once()
     def test_last_screen_close_cancels_worker_and_ignores_late_results(self):
-        root=self.screen(entry=True);monitor=self.show(root);root._update_notice._stop()
-        self.assertTrue(monitor.closed);self.assertTrue(monitor.cancel.is_set());self.assertTrue(monitor.reader.closed)
-        self.assertFalse(monitor.timer.active);self.assertFalse(monitor.notice_timer.active)
-        monitor.reader.finish();self.session.openWithCallback.assert_not_called()
+        root=self.screen(entry=True);monitor=self.show(root)
+        timer,notice_timer,reader=monitor.timer,monitor.notice_timer,monitor.reader
+        root._update_notice._stop()
+        self.assertTrue(monitor.closed);self.assertTrue(monitor.cancel.is_set());self.assertTrue(reader.closed)
+        self.assertFalse(timer.active);self.assertFalse(notice_timer.active)
+        reader.finish();self.session.openWithCallback.assert_not_called()
+    def test_last_screen_exit_cleans_up_when_a_native_timer_cannot_stop(self):
+        for name in ('timer','notice_timer'):
+            with self.subTest(timer=name):
+                root=self.screen(entry=True);monitor=self.show(root)
+                timer,notice_timer,reader=monitor.timer,monitor.notice_timer,monitor.reader
+                notice_timer.start(100,True)
+                getattr(monitor,name).stop_error=RuntimeError('native timer stop')
+                root._update_notice._stop()
+                self.assertTrue(monitor.cancel.is_set());self.assertTrue(reader.closed)
+                self.assertIsNone(self.session._gtiptv_update_monitor)
+                other=notice_timer if name=='timer' else timer
+                self.assertFalse(other.active)
+                for callback in timer.callback+notice_timer.callback:callback()
+                reader.finish();self.session.openWithCallback.assert_not_called()
+    def test_source_reader_start_failure_can_retry_on_the_next_show(self):
+        root=self.screen(entry=True);monitor=root._update_notice.monitor
+        request=monitor.reader.request
+        monitor.reader.request=Mock(side_effect=MemoryError())
+        self.show(root)
+        self.assertFalse(monitor.checking);self.assertFalse(monitor.started)
+        monitor.reader.request=request
+        self.show(root);monitor.reader.run()
+        self.assertEqual(len(monitor.service.calls),1)
+        self.assertTrue(monitor.service.calls[0]['on_entry'])
+    def test_update_timer_allocation_error_leaves_the_screen_available(self):
+        first_timer=Timer()
+        self.ns['eTimer']=Mock(side_effect=(first_timer,MemoryError()))
+        root=types.SimpleNamespace(session=self.session,onShown=[],onClose=[],execing=True)
+        self.ns['attach_update_notice'](root,entry=True)
+        self.assertEqual(root.onShown,[]);self.assertEqual(root.onClose,[])
+        self.assertIsNone(getattr(self.session,'_gtiptv_update_monitor',None))
+        first_timer.callback[0]()
+        self.session.openWithCallback.assert_not_called()
     def test_next_real_launch_starts_a_fresh_request(self):
         root=self.screen(entry=True);first=self.show(root);root._update_notice._stop()
         second=self.show(self.screen(entry=True))

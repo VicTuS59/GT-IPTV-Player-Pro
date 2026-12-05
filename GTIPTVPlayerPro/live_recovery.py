@@ -25,6 +25,8 @@ _RESULT_PENDING = object()
 _PTS_MODULO = 1 << 33
 _PTS_MASK = _PTS_MODULO - 1
 _DVB_VIDEO_DEVICE = "/dev/dvb/adapter0/video0"
+_VIDEO_GET_PTS = 57
+_VIDEO_GET_FRAME_COUNT = 58
 
 
 def _normalise_pts(value):
@@ -44,25 +46,26 @@ def _normalise_pts(value):
     return raw
 
 
-def _video_get_pts_request(machine=None):
-    """Return this Linux architecture's ``VIDEO_GET_PTS`` ioctl number."""
+def _video_read_request(number, machine=None):
+    """Return this Linux architecture's DVB video read ioctl number."""
 
     value = str(machine or platform.machine() or "").strip().lower()
     # MIPS and PowerPC use three direction bits and thirteen size bits.  The
     # remaining Enigma2 architectures use the asm-generic encoding.
     if value.startswith("mips") or value.startswith(("ppc", "powerpc")):
-        return 0x40086F39
-    return 0x80086F39
+        return 0x40086F00 | number
+    return 0x80086F00 | number
 
 
-def _read_dvb_video_pts(
+def _read_dvb_video_value(
+    number,
     device=_DVB_VIDEO_DEVICE,
     opener=None,
     ioctl=None,
     closer=None,
     machine=None,
 ):
-    """Read one decoder PTS without retaining the DVB device across zaps.
+    """Read one unsigned decoder value without retaining the device across zaps.
 
     The open is read-only and non-blocking.  Unsupported or temporarily busy
     drivers are deliberately reported as unavailable so they can never cause
@@ -83,11 +86,11 @@ def _read_dvb_video_pts(
             try:
                 issue_ioctl(
                     descriptor,
-                    _video_get_pts_request(machine),
+                    _video_read_request(number, machine),
                     data,
                     True,
                 )
-                return _normalise_pts(struct.unpack("=Q", data)[0])
+                return struct.unpack("=Q", data)[0]
             except (IOError, OSError) as error:
                 if getattr(error, "errno", None) == errno.EINTR and attempt == 0:
                     continue
@@ -100,6 +103,15 @@ def _read_dvb_video_pts(
             close_device(descriptor)
         except (IOError, OSError):
             pass
+
+
+def _read_dvb_video_pts(device=_DVB_VIDEO_DEVICE, opener=None, ioctl=None, closer=None, machine=None):
+    return _normalise_pts(_read_dvb_video_value(_VIDEO_GET_PTS, device, opener, ioctl, closer, machine))
+
+
+def _read_displayed_frames():
+    frames = _read_dvb_video_value(_VIDEO_GET_FRAME_COUNT)
+    return frames if frames is not None and 0 <= frames < 0xFFFFFFFF else None
 
 
 def reference_identity(reference):
@@ -156,6 +168,8 @@ def media_snapshot(
     information,
     pts_reader=None,
     dvb_pts_reader=None,
+    *,
+    verify_video=False,
 ):
     """Collect decoder-local values without treating stale metadata as media."""
 
@@ -184,7 +198,16 @@ def media_snapshot(
         pass
 
     reader = pts_reader or _read_proc_pts
-    snapshot["video_pts"], snapshot["video_pts_source"] = video_decoder_clock(pts_reader, dvb_pts_reader)
+    if verify_video:
+        frames = snapshot["displayed_frames"] = _read_displayed_frames()
+        video_clock = reader("/proc/stb/vmpeg/0/pts")
+        snapshot["video_clocks"] = {"proc_video": video_clock}
+        if frames is None or (frames == 0 and video_clock in (None, 0)):
+            decoder_reader = dvb_pts_reader or (_read_dvb_video_pts if pts_reader is None else None)
+            if decoder_reader is not None:
+                snapshot["video_clocks"]["dvb"] = decoder_reader()
+    else:
+        snapshot["video_pts"], snapshot["video_pts_source"] = video_decoder_clock(pts_reader, dvb_pts_reader)
     try:
         snapshot["audio_pts"] = reader("/proc/stb/audio/0/pts")
     except Exception:

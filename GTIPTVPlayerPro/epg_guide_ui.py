@@ -9,8 +9,9 @@ import time
 import xml.etree.ElementTree as ET
 
 from .action_map import ActionMap
-from .ui_update import set_visible
-from .ui_update import set_foreground, set_value
+from .diagnostics import log_event
+from .source_loader import connect_timer, start_timer, stop_timer
+from .ui_update import restore_fullscreen_video, set_foreground, set_value, set_visible
 from .typography import set_text_if_changed
 from Components.Label import Label
 from Components.Pixmap import Pixmap
@@ -37,6 +38,10 @@ from .smooth_scroll import GTSmoothScrollLabel
 from .typography import fit_dynamic_text, font_px
 
 
+_GUIDE_UI_ERRORS = (AttributeError, KeyError, TypeError, RuntimeError, ValueError,
+                    OverflowError, OSError, MemoryError)
+
+
 def geometry():
     size = getDesktop(0).size()
     width, height = int(size.width()), int(size.height())
@@ -57,7 +62,9 @@ def footer():
             footer_item("blue", _("Refresh")), footer_item("exit", _("Return to fullscreen")))
 
 
-def skin():
+def skin(has_preview=None):
+    if has_preview is None:
+        has_preview = VideoWindow is not None
     width, height, px, py = geometry()
     scale = lambda n: max(1, int(round(n * min(width / 1920.0, height / 1080.0))))
     parts = ['<screen name="GTEPGGuideScreen" position="0,0" size="{},{}" flags="wfNoBorder" backgroundColor="#050E20">'.format(width, height)]
@@ -89,7 +96,7 @@ def skin():
     for prefix, x in (("day_scroll", 328), ("programme_scroll", 1224)):
         for suffix, h, colour in (("track", 620, "#173B5A"), ("thumb", 45, "#7896B8")):
             parts.append('<widget name="{}_{}" position="{},{}" size="{},{}" font="Regular;1" backgroundColor="{}" zPosition="4" />'.format(prefix, suffix, px(x), py(281), px(4), py(h), colour))
-    if VideoWindow is not None:
+    if has_preview:
         # The receiver video plane sits underneath the OSD. eVideoWidget
         # inherits eLabel: explicitly clear this rectangle to alpha rather
         # than painting the image's opaque default label background. Keep
@@ -119,17 +126,17 @@ def skin():
     return ET.tostring(tree, encoding="unicode")
 
 
-def _connect(timer, callback):
-    signal = getattr(timer, "timeout", None)
-    if callable(getattr(signal, "connect", None)):
-        return signal.connect(callback)
-    timer.callback.append(callback)
-    return None
-
-
 class GTEPGGuideScreen(Screen):
     def __init__(self, session, client, item, reference, cached=None, seed_events=None):
-        self.skin = prepared_skin(skin)
+        width, height, unused_x, unused_y = geometry()
+        preview = None
+        if VideoWindow is not None:
+            try:
+                preview = VideoWindow(decoder=0, fb_width=width, fb_height=height)
+            except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
+                log_event("epg_guide", "Could not initialize the preview widget", error)
+        self._has_preview = preview is not None
+        self.skin = prepared_skin(skin, self._has_preview)
         Screen.__init__(self, session)
         self.client, self.item, self.reference = client, item, reference
         self._closed = False
@@ -138,18 +145,19 @@ class GTEPGGuideScreen(Screen):
         self._mailbox = None
         self._lock = threading.Lock()
         self._pending = False
+        self._load_failed = False
         self._lazy = False
+        self._programme_colors = parseColor is not None
         self._days = []
         self._events = {}
         self._loaded_days = set()
         self._seed_events = clean_events(seed_events)
         self._select_now_after_load = False
         self.day_index = self.programme_index = 0
-        self._description_key = None
         self._started = False
         self._timer = eTimer()
         self._clock_timer = eTimer()
-        self._connections = [_connect(self._timer, self._poll), _connect(self._clock_timer, self._tick)]
+        self._connections = [connect_timer(self._timer, self._poll), connect_timer(self._clock_timer, self._tick)]
         self["app_bg"] = Pixmap()
         from .background import attach_background
         attach_background(self, "app_bg", asset("background"), stretch_to_widget=True)
@@ -162,7 +170,11 @@ class GTEPGGuideScreen(Screen):
         }
         for name, text in texts.items():
             self[name] = Label(text)
-        self["description"] = GTSmoothScrollLabel("")
+        try:
+            self["description"] = GTSmoothScrollLabel("")
+        except _GUIDE_UI_ERRORS as error:
+            log_event("epg_guide", "Could not initialize the scrolling description", error)
+            self["description"] = Label("")
         self["progress"] = ProgressBar()
         self["progress"].setValue(0)
         for row in range(7):
@@ -177,8 +189,7 @@ class GTEPGGuideScreen(Screen):
             self[prefix + "_track"] = Label("")
             self[prefix + "_thumb"] = Label("")
             hide_scrollbar(self, prefix)
-        width, height, unused_x, unused_y = geometry()
-        self["preview"] = VideoWindow(decoder=0, fb_width=width, fb_height=height) if VideoWindow is not None else Label(_("Live preview is unavailable on this image."))
+        self["preview"] = preview if self._has_preview else Label(_("Live preview is unavailable on this image."))
         self["footer"] = Label("")
         install_remote_footer(self, footer(), slot_count=6, fit_horizontal=True)
         self["actions"] = ActionMap(["OkCancelActions", "DirectionActions", "ColorActions", "InfobarEPGActions", "ChannelSelectBaseActions"], {
@@ -208,14 +219,21 @@ class GTEPGGuideScreen(Screen):
         self._select_now()
 
     def _layout_ready(self):
+        if getattr(self, "_closed", True) is not False:
+            return
         self._preview_geometry()
-        for name in ("title", "channel", "days_caption", "schedule_caption", "selected_caption"):
-            fit_dynamic_text(self[name], self[name].getText(), max_lines=1)
+        try:
+            for name in ("title", "channel", "days_caption", "schedule_caption", "selected_caption"):
+                fit_dynamic_text(self[name], self[name].getText(), max_lines=1)
+        except _GUIDE_UI_ERRORS as error:
+            log_event("epg_guide", "Could not fit guide headings", error)
         self._render()
 
     def _shown(self):
+        if getattr(self, "_closed", True) is not False:
+            return
         self._preview_geometry()
-        self._clock_timer.start(1000, False)
+        start_timer(self._clock_timer, 1000, False)
         if not self._started:
             self._started = True
             if not self._days:
@@ -225,7 +243,7 @@ class GTEPGGuideScreen(Screen):
         self._render()
 
     def _preview_geometry(self):
-        if VideoWindow is None or self._closed:
+        if getattr(self, "_closed", True) is not False or not self._has_preview:
             return
         try:
             unused_w, unused_h, px, py = geometry()
@@ -237,77 +255,114 @@ class GTEPGGuideScreen(Screen):
             pass
 
     def _load(self, day=None):
-        if self._closed:
+        if getattr(self, "_closed", True) is not False:
             return
         from .browser import _WorkerToken
-        if self._token is not None:
-            self._token.cancel()
-        self._generation += 1
+        self._cancel_load()
         generation = self._generation
-        token = _WorkerToken(45)
-        self._token = token
-        self._pending = True
-        self._requested_day = day
-        set_text_if_changed(self["message"], _("Loading EPG..."))
-        worker = threading.Thread(target=self._worker, args=(generation, token, day))
-        worker.daemon = True
-        self._worker_thread = worker
-        worker.start()
-        self._timer.start(100, True)
+        self._load_failed = False
+        try:
+            token = _WorkerToken(45)
+            self._token = token
+            self._pending = True
+            self._requested_day = day
+            set_text_if_changed(self["message"], _("Loading EPG..."))
+            args = (generation, token, day, self.client, self.item, self._lock)
+            threading.Thread(target=self._worker, args=args, daemon=True).start()
+        except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
+            log_event("epg_guide", "Could not start the guide worker", error)
+            self._show_load_failure()
+            return
+        self._arm_poll()
 
-    def _worker(self, generation, token, day):
+    def _cancel_load(self):
+        from .browser import _cancel_worker_token
+        token, self._token = self._token, None
+        _cancel_worker_token(token)
+        stop_timer(self._timer)
+        with self._lock:
+            self._generation += 1
+            self._pending = False
+            self._mailbox = None
+
+    def _show_load_failure(self):
+        self._cancel_load()
+        self._load_failed = True
+        self._show_guide_warning()
+
+    def _show_guide_warning(self):
+        if getattr(self, "_closed", True) is False:
+            message = self.get("message")
+            if message is not None:
+                set_text_if_changed(message, _("Could not load the programme guide."))
+
+    def _arm_poll(self):
+        if not start_timer(self._timer, 100):
+            log_event("epg_guide", "Could not schedule the guide worker result")
+            self._show_load_failure()
+
+    def _worker(self, generation, token, day, client, item, lock):
         from .browser import _bounded_client_call
         try:
-            batch = _bounded_client_call(self.client, token, lambda: load_guide(self.client, self.item, day))
+            batch = _bounded_client_call(client, token, lambda: load_guide(client, item, day))
             error = False
         except Exception:
             batch, error = None, True
-        with self._lock:
-            if not self._closed and generation == self._generation and token.active():
+        with lock:
+            if (getattr(self, "_closed", True) is False and generation == self._generation
+                    and token is self._token and token.active()):
                 self._mailbox = (generation, batch, error)
 
     def _poll(self):
-        if self._closed or not self._pending:
+        if getattr(self, "_closed", True) is not False or not self._pending:
             return
         with self._lock:
             result = self._mailbox
             self._mailbox = None
         if result is None:
             if self._token is not None and self._token.expired():
-                self._token.cancel()
-                self._pending = False
-                set_text_if_changed(self["message"], _("Could not load the programme guide."))
-                return
-            self._timer.start(100, True)
+                self._show_load_failure()
+            else:
+                self._arm_poll()
             return
         generation, batch, error = result
         if generation != self._generation:
-            self._timer.start(100, True)
+            self._arm_poll()
+            return
+        if error:
+            self._show_load_failure()
             return
         self._pending = False
         self._token = None
-        if error:
-            self._render()
-            set_text_if_changed(self["message"], _("Could not load the programme guide."))
+        try:
+            self._apply_batch(batch)
+        except _GUIDE_UI_ERRORS as error:
+            log_event("epg_guide", "Could not apply the programme guide", error)
+            self._show_load_failure()
             return
+        self._render()
+
+    def _apply_batch(self, batch):
         selected_day = self._selected_day()
-        if self._requested_day is None:
-            self._days = list(batch.days)
-            self._events = {}
-            self._loaded_days = set()
-            self._lazy = batch.lazy
+        full = self._requested_day is None
+        days = batch.days if full else self._days
+        programmes = {} if full else dict(self._events)
+        loaded = set() if full else self._loaded_days.copy()
         grouped = {}
         for event in clean_events(list(batch.events) + self._seed_events):
             for date in event_days(event):
                 grouped.setdefault(date, []).append(event)
         for date, events in grouped.items():
-            self._events[date] = clean_events(list(self._events.get(date, ())) + events)
+            programmes[date] = clean_events(list(programmes.get(date, ())) + events)
         if batch.requested_day is not None:
-            self._loaded_days.add(batch.requested_day)
-            self._events.setdefault(batch.requested_day, [])
+            loaded.add(batch.requested_day)
+            programmes.setdefault(batch.requested_day, [])
         if not batch.lazy:
-            self._loaded_days.update(self._days)
-        self._days = sorted(set(self._days).union(grouped))
+            loaded.update(days)
+        self._days = sorted(set(days).union(grouped))
+        self._events, self._loaded_days = programmes, loaded
+        if full:
+            self._lazy = batch.lazy
         if selected_day in self._days:
             self.day_index = self._days.index(selected_day)
         elif self._requested_day in self._days:
@@ -326,7 +381,6 @@ class GTEPGGuideScreen(Screen):
                 discard = max((day for day in self._events if day != selected), key=lambda day: abs((day - selected).days))
                 self._events.pop(discard, None)
                 self._loaded_days.discard(discard)
-        self._render()
 
     def _selected_day(self):
         return self._days[self.day_index] if self._days and 0 <= self.day_index < len(self._days) else None
@@ -345,18 +399,19 @@ class GTEPGGuideScreen(Screen):
         self.programme_index = next((index for index, event in enumerate(events) if event.end_timestamp > moment), max(0, len(events) - 1))
 
     def change_day(self, step):
-        if not self._days:
+        if getattr(self, "_closed", True) is not False or not self._days:
             return
         self.day_index = (self.day_index + step) % len(self._days)
         self.programme_index = 0
         self._select_now_after_load = False
-        self._description_key = None
         day = self._selected_day()
         if self._lazy and day not in self._loaded_days:
             self._load(day)
         self._render()
 
     def change_programme(self, step):
+        if getattr(self, "_closed", True) is not False:
+            return
         events = self._programmes()
         if events:
             previous = self.programme_index
@@ -365,6 +420,8 @@ class GTEPGGuideScreen(Screen):
             self._render(reuse_programme_rows=same_page)
 
     def today(self):
+        if getattr(self, "_closed", True) is not False:
+            return
         self._select_now()
         day = self._selected_day()
         if self._lazy and day not in self._loaded_days:
@@ -376,7 +433,7 @@ class GTEPGGuideScreen(Screen):
         self.today()
 
     def refresh(self):
-        if not self._pending:
+        if getattr(self, "_closed", True) is False and not self._pending:
             self._load()
 
     def _text(self, name, value, lines=1):
@@ -390,8 +447,15 @@ class GTEPGGuideScreen(Screen):
             **({"preferred_size": preferred, "min_size": max(7, int(preferred * .72))} if preferred else {}))
 
     def _render(self, *, reuse_programme_rows=False):
-        if self._closed:
+        if getattr(self, "_closed", True) is not False:
             return
+        try:
+            self._paint(reuse_programme_rows)
+        except _GUIDE_UI_ERRORS as error:
+            log_event("epg_guide", "Could not draw the programme guide", error)
+            self._show_guide_warning()
+
+    def _paint(self, reuse_programme_rows):
         today = datetime.date.today()
         self._text("days_count", _("Available days: {}").format(len(self._days)))
         start = (self.day_index // 7) * 7
@@ -417,11 +481,16 @@ class GTEPGGuideScreen(Screen):
             if not reuse_programme_rows:
                 self._text("programme_time_{}".format(row), event.time_text().replace("-", " – ") if event else "")
                 self._text("programme_title_{}".format(row), event.title if event else "")
-            if parseColor is not None:
+            if self._programme_colors:
                 instance = getattr(self["programme_title_{}".format(row)], "instance", None)
                 if instance is not None:
-                    set_foreground(self["programme_title_{}".format(row)], "#8295AF" if event and event.end_timestamp <= moment and index != self.programme_index else "#FFFFFF")
-        set_text_if_changed(self["message"], _("Loading EPG...") if self._pending and not events else
+                    try:
+                        set_foreground(self["programme_title_{}".format(row)], "#8295AF" if event and event.end_timestamp <= moment and index != self.programme_index else "#FFFFFF")
+                    except _GUIDE_UI_ERRORS as error:
+                        self._programme_colors = False
+                        log_event("epg_guide", "Could not set programme row colors", error)
+        set_text_if_changed(self["message"], _("Could not load the programme guide.") if self._load_failed else
+            _("Loading EPG...") if self._pending and not events else
             _("No programmes for this day.") if self._days and not events else
             _("EPG information unavailable.") if not self._days else "")
         unused_w, unused_h, px, py = geometry()
@@ -432,9 +501,8 @@ class GTEPGGuideScreen(Screen):
         self._text("programme_time", event.time_text().replace("-", " – ") if event else "")
         self._text("duration", _("Duration: {} min").format(max(1, int((event.end_timestamp - event.start_timestamp) / 60))) if event else "")
         description_key = (event.start_timestamp, event.title) if event else None
-        if description_key != self._description_key:
-            set_text_if_changed(self["description"], event.description or _("Programme description unavailable.") if event else "")
-            self._description_key = description_key
+        description = (event.description or _("Programme description unavailable.")) if event else ""
+        set_text_if_changed(self["description"], description)
         if event is None:
             self._render_progress(None, moment)
             clear_selection(self)
@@ -450,36 +518,46 @@ class GTEPGGuideScreen(Screen):
         self._text("remaining", _("{} min remaining").format(max(1, int((event.end_timestamp - moment + 59) // 60))) if live else "")
 
     def _tick(self):
-        if self._closed:
+        if getattr(self, "_closed", True) is not False:
             return
-        moment = time.time()
-        set_text_if_changed(self["clock"], time.strftime("%H:%M", time.localtime(moment)))
-        self._text("date", localized_date_text(datetime.datetime.fromtimestamp(moment)))
-        events = self._programmes()
-        if events and self.programme_index < len(events):
-            self._render_progress(events[self.programme_index], moment)
+        try:
+            moment = time.time()
+            set_text_if_changed(self["clock"], time.strftime("%H:%M", time.localtime(moment)))
+            self._text("date", localized_date_text(datetime.datetime.fromtimestamp(moment)))
+            events = self._programmes()
+            if events and self.programme_index < len(events):
+                self._render_progress(events[self.programme_index], moment)
+        except _GUIDE_UI_ERRORS as error:
+            stop_timer(self._clock_timer)
+            log_event("epg_guide", "Could not update guide progress", error)
 
     def close_guide(self):
-        self.close({"at": time.monotonic(), "days": list(self._days), "events": dict(self._events),
-                    "loaded": set(self._loaded_days), "lazy": self._lazy})
+        if getattr(self, "_closed", True) is not False:
+            return
+        try:
+            cached = {"at": time.monotonic(), "days": list(self._days), "events": dict(self._events),
+                      "loaded": set(self._loaded_days), "lazy": self._lazy}
+        except MemoryError:
+            cached = None
+        self.close(cached)
 
     def _cleanup(self):
+        if getattr(self, "_closed", True) is not False:
+            return
         self._closed = True
-        self._generation += 1
-        if self._token is not None:
-            self._token.cancel()
-        self._timer.stop()
-        self._clock_timer.stop()
-        with self._lock:
-            self._mailbox = None
-        if VideoWindow is not None:
+        try:
+            suspend = getattr(self["description"], "suspend_scroll", None)
+            if callable(suspend):
+                suspend()
+            clear_selection(self)
+        except _GUIDE_UI_ERRORS:
+            pass
+        stop_timer(self._clock_timer)
+        self._cancel_load()
+        self._connections.clear()
+        if self._has_preview:
             try:
-                instance = self["preview"].instance
-                restore = getattr(instance, "restoreFullsize", None)
-                if callable(restore):
-                    restore()
                 width, height, unused_x, unused_y = geometry()
-                instance.resize(eSize(width, height))
-                instance.move(ePoint(0, 0))
-            except Exception:
+                restore_fullscreen_video(self["preview"], width, height)
+            except _GUIDE_UI_ERRORS:
                 pass

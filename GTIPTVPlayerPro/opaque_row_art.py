@@ -11,6 +11,7 @@ from xml.etree import ElementTree as ET
 
 from enigma import loadPNG
 
+from .source_loader import SourceLoader, connect_timer, start_timer, stop_timer
 from .ui_update import set_visible
 from .utility_design import CANVAS
 
@@ -183,32 +184,33 @@ class DeferredOpaqueArt:
 
     def __init__(self, screen, panels, row_groups, apply, *, start=True):
         from enigma import eTimer
-        from .source_loader import SourceLoader
 
         self.screen = screen
         self.spec = (screen.skin, tuple(panels), tuple(row_groups))
         self.apply = apply
-        self.timer = eTimer()
-        self.connections = []
-        self._connect(self.timer, self._step)
-        self.loader = SourceLoader(eTimer(), self._connect, self._ready)
+        self.timer = self.connection = self.loader = None
         self.steps = None
         self.requested = False
         self.enabled = start
+        try:
+            self.timer = eTimer()
+            self.connection = connect_timer(self.timer, self._step)
+            self.loader = SourceLoader(eTimer(), connect_timer, self._ready)
+        except (AttributeError, OSError, RuntimeError, TypeError, MemoryError):
+            self.close()
+            return
         screen.onShown.append(self.start)
-        screen.onHide.append(self.timer.stop)
+        screen.onHide.append(self._pause)
         screen.onClose.append(self.close)
 
-    def _connect(self, timer, callback):
-        try:
-            self.connections.append(timer.timeout.connect(callback))
-        except AttributeError:
-            timer.callback.append(callback)
+    def _pause(self):
+        stop_timer(self.timer)
 
     def start(self):
         if self.enabled and self.screen is not None:
             if self.steps is not None or not self.requested:
-                self.timer.start(120 if not self.requested else 16, True)
+                if not start_timer(self.timer, 120 if not self.requested else 16):
+                    self.close()
 
     def enable(self):
         if not self.enabled:
@@ -267,7 +269,10 @@ class DeferredOpaqueArt:
         if not self.requested:
             self.requested = True
             spec = self.spec
-            self.loader.request(lambda: _encoded_art(*spec))
+            try:
+                self.loader.request(lambda: _encoded_art(*spec))
+            except (AttributeError, OSError, RuntimeError, TypeError, MemoryError):
+                self.close()
             return
         steps = self.steps
         if steps is None:
@@ -278,16 +283,20 @@ class DeferredOpaqueArt:
                 next(steps)
                 if monotonic() >= deadline:
                     break
-        except (StopIteration, OSError, RuntimeError):
+        except (StopIteration, AttributeError, OSError, RuntimeError, TypeError, MemoryError):
             steps.close()
             self.steps = None
             return
-        self.timer.start(16, True)
+        if not start_timer(self.timer, 16):
+            self.close()
 
     def close(self):
-        self.timer.stop()
-        self.loader.close()
+        self.screen = self.apply = None
+        self._pause()
+        self.timer = self.connection = None
+        if self.loader is not None:
+            self.loader.close()
+            self.loader = None
         if self.steps is not None:
             self.steps.close()
             self.steps = None
-        self.screen = self.apply = None

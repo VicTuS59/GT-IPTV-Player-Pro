@@ -6,6 +6,7 @@
 import time
 
 from .i18n import _
+from .source_loader import connect_timer
 from .typography import fit_dynamic_text, font_px
 
 try:
@@ -131,11 +132,7 @@ class GTSubtitleSyncOverlay(Screen):
         self["offset"] = Label("")
         self["keys"] = Label("4 −     5 → 0     6 +")
         self._timer = eTimer()
-        signal = getattr(self._timer, "timeout", None)
-        connect = getattr(signal, "connect", None)
-        self._connection = connect(self.dismiss) if callable(connect) else None
-        if not callable(connect):
-            self._timer.callback.append(self.dismiss)
+        self._connection = connect_timer(self._timer, self.dismiss)
         self.onLayoutFinish.append(self._raise_window)
         self.onClose.append(self.dismiss)
 
@@ -155,5 +152,8 @@ class GTSubtitleSyncOverlay(Screen):
         self._timer.start(SYNC_NOTICE_MS, True)
 
     def dismiss(self):
-        self._timer.stop()
+        timer = getattr(self, "_timer", None)
+        if timer is None:
+            return
+        timer.stop()
         self.hide()

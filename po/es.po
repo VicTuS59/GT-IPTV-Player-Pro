@@ -4469,3 +4469,853 @@ msgstr "Los usuarios añaden las direcciones de sus propias fuentes mHub v2. La 
 
 msgid "Weather data by Open-Meteo.com — CC BY 4.0"
 msgstr "Datos meteorológicos de Open-Meteo.com — CC BY 4.0"
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "Could not resolve the server name. Check your device's network and DNS settings."
+msgstr "No se pudo resolver el nombre del servidor. Revisa los ajustes de red y DNS del dispositivo."
+
+#: GTIPTVPlayerPro/m3u.py
+msgid "DNS returned an unusable IP address for this server. Check the DNS settings on your device or router."
+msgstr "El DNS devolvió una IP inutilizable para el servidor. Revisa el DNS del dispositivo o del router."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search Selected Category"
+msgstr "Buscar en la categoría seleccionada"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Search in Selected Categories"
+msgstr "Buscar en las categorías seleccionadas"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Select at least one category."
+msgstr "Selecciona al menos una categoría."
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected categories"
+msgstr "Categorías seleccionadas"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "Selected"
+msgstr "Seleccionadas"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "{count} selected"
+msgstr "{count} seleccionadas"
+
+#: GTIPTVPlayerPro/browser_vod.py
+msgid "+{count} more category"
+msgid_plural "+{count} more categories"
+msgstr[0] "+{count} categoría más"
+msgstr[1] "+{count} categorías más"
+
+#: ../GTIPTVPlayerPro/main.py:3654
+msgid "Classic number key skipping"
+msgstr "Saltos clásicos con las teclas numéricas"
+
+#: ../GTIPTVPlayerPro/utility_design.py:216
+msgid "Use 1/3, 4/6 and 7/9 to skip in movies and series."
+msgstr "Usa 1/3, 4/6 y 7/9 para saltar en películas y series."
+
+#: ../GTIPTVPlayerPro/browser_player.py:3830
+msgid "Change playback engine"
+msgstr "Cambiar el motor de reproducción"
+
+#: ../GTIPTVPlayerPro/mhub.py:62
+msgid "Action (genre)"
+msgstr "Acción"
+
+#: ../GTIPTVPlayerPro/mhub.py:63
+msgid "Adventure (genre)"
+msgstr "Aventura"
+
+#: ../GTIPTVPlayerPro/mhub.py:64
+msgid "Animation (genre)"
+msgstr "Animación"
+
+#: ../GTIPTVPlayerPro/mhub.py:65
+msgid "Comedy (genre)"
+msgstr "Comedia"
+
+#: ../GTIPTVPlayerPro/mhub.py:66
+msgid "Crime (genre)"
+msgstr "Crimen"
+
+#: ../GTIPTVPlayerPro/mhub.py:67
+msgid "Documentary (genre)"
+msgstr "Documental"
+
+#: ../GTIPTVPlayerPro/mhub.py:68
+msgid "Drama (genre)"
+msgstr "Drama"
+
+#: ../GTIPTVPlayerPro/mhub.py:69
+msgid "Family (genre)"
+msgstr "Familia"
+
+#: ../GTIPTVPlayerPro/mhub.py:70
+msgid "Fantasy (genre)"
+msgstr "Fantasía"
+
+#: ../GTIPTVPlayerPro/mhub.py:71
+msgid "History (genre)"
+msgstr "Historia"
+
+#: ../GTIPTVPlayerPro/mhub.py:72
+msgid "Horror (genre)"
+msgstr "Terror"
+
+#: ../GTIPTVPlayerPro/mhub.py:73
+msgid "Music (genre)"
+msgstr "Música"
+
+#: ../GTIPTVPlayerPro/mhub.py:74
+msgid "Mystery (genre)"
+msgstr "Misterio"
+
+#: ../GTIPTVPlayerPro/mhub.py:75
+msgid "Romance (genre)"
+msgstr "Romance"
+
+#: ../GTIPTVPlayerPro/mhub.py:76
+msgid "Science Fiction (genre)"
+msgstr "Ciencia ficción"
+
+#: ../GTIPTVPlayerPro/mhub.py:77
+msgid "TV Movie (genre)"
+msgstr "Película para televisión"
+
+#: ../GTIPTVPlayerPro/mhub.py:78
+msgid "Thriller (genre)"
+msgstr "Suspense"
+
+#: ../GTIPTVPlayerPro/mhub.py:79
+msgid "War (genre)"
+msgstr "Bélica"
+
+#: ../GTIPTVPlayerPro/mhub.py:80
+msgid "Western (genre)"
+msgstr "Wéstern"
+
+#: ../GTIPTVPlayerPro/mhub.py:81
+msgid "Action & Adventure (genre)"
+msgstr "Acción y aventura"
+
+#: ../GTIPTVPlayerPro/mhub.py:82
+msgid "Kids (genre)"
+msgstr "Infantil"
+
+#: ../GTIPTVPlayerPro/mhub.py:83
+msgid "News (genre)"
+msgstr "Noticias"
+
+#: ../GTIPTVPlayerPro/mhub.py:84
+msgid "Reality (genre)"
+msgstr "Telerrealidad"
+
+#: ../GTIPTVPlayerPro/mhub.py:85
+msgid "Sci-Fi & Fantasy (genre)"
+msgstr "Ciencia ficción y fantasía"
+
+#: ../GTIPTVPlayerPro/mhub.py:86
+msgid "Soap (genre)"
+msgstr "Telenovela"
+
+#: ../GTIPTVPlayerPro/mhub.py:87
+msgid "Talk (genre)"
+msgstr "Programa de entrevistas"
+
+#: ../GTIPTVPlayerPro/mhub.py:88
+msgid "War & Politics (genre)"
+msgstr "Guerra y política"
+
+#: ../GTIPTVPlayerPro/browser_player.py:951
+msgid "Start over"
+msgstr "Reproducir desde el principio"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:138
+msgid "Account being tested"
+msgstr "Cuenta en prueba"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Account information"
+msgstr "Información de la cuenta"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:145
+msgid "Accounts are checked in order."
+msgstr "Las cuentas se comprueban en orden."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Active / Maximum"
+msgstr "Activas / Máximo"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Alphabetical (A–Z)"
+msgstr "Alfabético (A–Z)"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:12
+msgid "Alphabetical (Z–A)"
+msgstr "Alfabético (Z–A)"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:503
+msgid "Application information"
+msgstr "Información de la aplicación"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Automatically play the next video."
+msgstr "Reproducir automáticamente el siguiente vídeo."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "A–Z"
+msgstr "A–Z"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:361
+msgid "Broadcast language"
+msgstr "Idioma de emisión"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:414
+msgid "Broadcast schedule"
+msgstr "Programación"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:426
+msgid "Changes are applied when you press GREEN."
+msgstr "Los cambios se aplican al pulsar VERDE."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1768
+msgid "Channel moved."
+msgstr "Canal movido."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:58
+msgid "Choose a movie, then search in IPTV."
+msgstr "Elige una película y búscala en IPTV."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:59
+msgid "Choose a series, then search in IPTV."
+msgstr "Elige una serie y búscala en IPTV."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:377
+msgid "Choose download folder"
+msgstr "Elegir carpeta de descarga"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:175
+msgid "Choose file"
+msgstr "Elegir archivo"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:236
+msgid "Choose the source name and location."
+msgstr "Elija el nombre y la ubicación de la fuente."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:346
+msgid "Compatibility"
+msgstr "Compatibilidad"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:286
+msgid "Continue from where you left off."
+msgstr "Continuar desde donde lo dejó."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1115
+msgid "Could not open the country list."
+msgstr "No se pudo abrir la lista de países."
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:20
+msgid "Could not resolve the YouTube video link. Check the connection or try another video."
+msgstr "No se pudo obtener el enlace del vídeo de YouTube. Compruebe la conexión o pruebe otro vídeo."
+
+#: ../GTIPTVPlayerPro/browser_live.py:1765 ../GTIPTVPlayerPro/browser_live.py:1847
+msgid "Could not save channel order."
+msgstr "No se pudo guardar el orden de los canales."
+
+#: ../GTIPTVPlayerPro/content_sort.py:27
+msgid "Could not save sorting preference."
+msgstr "No se pudo guardar la preferencia de ordenación."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:26
+msgid "Could not search for a trailer. Please try again."
+msgstr "No se pudo buscar el tráiler. Inténtalo de nuevo."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:903
+msgid "Country"
+msgstr "País"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:596
+#, python-brace-format
+msgid "Created by {}"
+msgstr "Creación de {}"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:177 ../GTIPTVPlayerPro/search_file_presentation.py:182
+msgid "Current location"
+msgstr "Ubicación actual"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:881
+msgid "Custom URL"
+msgstr "URL personalizada"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Direct HTTP(S) M3U playlist address."
+msgstr "Dirección HTTP(S) directa de la lista M3U."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:165 ../GTIPTVPlayerPro/discovery_ui.py:186 ../GTIPTVPlayerPro/discovery_ui.py:208
+#: ../GTIPTVPlayerPro/discovery_ui.py:571 ../GTIPTVPlayerPro/discovery_ui.py:1081 ../GTIPTVPlayerPro/main.py:515
+msgid "Discover"
+msgstr "Descubrir"
+
+#: ../GTIPTVPlayerPro/downloads_ui.py:213 ../GTIPTVPlayerPro/downloads_ui.py:661 ../GTIPTVPlayerPro/utility_pages.py:358
+msgid "Download history"
+msgstr "Historial de descargas"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Duration"
+msgstr "Duración"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:211
+msgid "DVB channel"
+msgstr "Canal DVB"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:10 ../GTIPTVPlayerPro/vod_discovery.py:463 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:676
+msgid "Edit categories"
+msgstr "Editar categorías"
+
+#: ../GTIPTVPlayerPro/front_panel.py:139
+msgid "Elapsed"
+msgstr "Transcurrido"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:199
+msgid "Enable or disable the external XMLTV guide."
+msgstr "Activar o desactivar la guía XMLTV externa."
+
+#: ../GTIPTVPlayerPro/mhub_ui.py:154 ../GTIPTVPlayerPro/utility_pages.py:430
+msgid "Enter the server URL supplied by your provider."
+msgstr "Introducir la URL del servidor facilitada por su proveedor."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:197 ../GTIPTVPlayerPro/utility_pages.py:463
+msgid "EPG information"
+msgstr "Información de EPG"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:191
+#, python-brace-format
+msgid "Every {}"
+msgstr "Cada {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Field information"
+msgstr "Información del campo"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:180
+msgid "File filter"
+msgstr "Filtro de archivos"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:178
+msgid "Folders and files"
+msgstr "Carpetas y archivos"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Frame rate"
+msgstr "Frecuencia de fotogramas"
+
+#: ../GTIPTVPlayerPro/vod_light.py:218
+msgid "Full summary"
+msgstr "Resumen completo"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:28
+msgid "Gaming"
+msgstr "Videojuegos"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:191
+msgid "General trailer"
+msgstr "Tráiler general"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:225 ../GTIPTVPlayerPro/broadcast_presentation.py:254 ../GTIPTVPlayerPro/search_file_presentation.py:96
+#: ../GTIPTVPlayerPro/seven_presentation.py:123 ../GTIPTVPlayerPro/utility_pages.py:367
+msgid "Hold MENU for 3 seconds: Web interface"
+msgstr "Mantener MENU 3 segundos: interfaz web"
+
+#: ../GTIPTVPlayerPro/dvb_epg_ui.py:766
+msgid "Independent EPG source"
+msgstr "Fuente EPG independiente"
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Last added"
+msgstr "Añadidos recientemente"
+
+#: ../GTIPTVPlayerPro/youtube_live_ui.py:276 ../GTIPTVPlayerPro/youtube_live_ui.py:322
+msgid "Live broadcasts"
+msgstr "Transmisiones en vivo"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:253
+msgid "Live TV categories"
+msgstr "Categorías de TV en directo"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Location information"
+msgstr "Información de la ubicación"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:212
+msgid "Mapping"
+msgstr "Asignación"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:301
+msgid "Match highlights"
+msgstr "Resúmenes de partidos"
+
+#: ../GTIPTVPlayerPro/browser_live.py:1735 ../GTIPTVPlayerPro/sorting_ui.py:104
+msgid "Move channel"
+msgstr "Mover canal"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Movie library"
+msgstr "Biblioteca de películas"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Movie name"
+msgstr "Nombre de la película"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:29
+msgid "Music"
+msgstr "Música"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Newest added"
+msgstr "Añadidos recientemente"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:30
+msgid "News"
+msgstr "Noticias"
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "Next episode information is unavailable."
+msgstr "La información del próximo episodio no está disponible."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:152
+msgid "No account selected"
+msgstr "Ninguna cuenta seleccionada"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:407
+msgid "No backup file selected"
+msgstr "Ningún archivo de copia seleccionado"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:21
+msgid "No compatible YouTube stream is available at or below the selected quality."
+msgstr "No hay una transmisión de YouTube compatible con la calidad seleccionada o una inferior."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:394 ../GTIPTVPlayerPro/search_file_presentation.py:205 ../GTIPTVPlayerPro/search_file_presentation.py:208
+msgid "No files found."
+msgstr "No se encontraron archivos."
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1107
+msgid "No FreeEPG countries are available."
+msgstr "No hay países disponibles en FreeEPG."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:983 ../GTIPTVPlayerPro/series_trailer_ui.py:27
+msgid "No official trailer found."
+msgstr "No se encontró ningún tráiler oficial."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:63
+msgid "No series found."
+msgstr "No se encontraron series."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:25
+msgid "No trailer found for the next episode."
+msgstr "No se encontró un tráiler del próximo episodio."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:460
+msgid "Normal text"
+msgstr "Texto normal"
+
+#: ../GTIPTVPlayerPro/movie_catalog.py:20
+msgid "Not enough available RAM. Please try again."
+msgstr "No hay suficiente memoria RAM disponible. Inténtelo de nuevo."
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:384 ../GTIPTVPlayerPro/browser_episodes.py:427
+msgid "Not watched"
+msgstr "No visto"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:494
+msgid "On the Air"
+msgstr "En emisión"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:183
+msgid "Open the folder containing your playlist."
+msgstr "Abrir la carpeta que contiene su lista de reproducción."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389 ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Open this folder to browse its contents."
+msgstr "Abrir esta carpeta para explorar su contenido."
+
+#: ../GTIPTVPlayerPro/content_sort.py:21
+msgid "Original"
+msgstr "Orden original"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:262
+#, python-brace-format
+msgid "Page {} / {}"
+msgstr "Página {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:285
+msgid "Playback information"
+msgstr "Información de reproducción"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:176
+msgid "Playlist · Device, USB or mounted network storage · TXT / .txt"
+msgstr "Lista de reproducción · Dispositivo, USB o almacenamiento de red montado · TXT / .txt"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:458
+msgid "Press BLUE to enter another channel name."
+msgstr "Pulse AZUL para introducir otro nombre de canal."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "Press GREEN or OK to select this playlist."
+msgstr "Pulsar VERDE u OK para seleccionar esta lista de reproducción."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:251
+msgid "Press GREEN to save the source."
+msgstr "Pulse VERDE para guardar la fuente."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Press GREEN to use this folder."
+msgstr "Pulse VERDE para usar esta carpeta."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Press OK to download the selected subtitle."
+msgstr "Pulse OK para descargar el subtítulo seleccionado."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:432
+msgid "Press OK to edit"
+msgstr "Pulsar OK para editar"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Press OK to load this subtitle."
+msgstr "Pulse OK para cargar este subtítulo."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to play the selected video."
+msgstr "Pulse OK para reproducir el vídeo seleccionado."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:279
+msgid "Press OK to search again."
+msgstr "Pulse OK para buscar de nuevo."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:491
+msgid "Press OK to select this location."
+msgstr "Pulse OK para seleccionar esta ubicación."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:425
+msgid "Press OK to show or hide the category. Mark categories with RED to move them together."
+msgstr "Pulse OK para mostrar u ocultar la categoría. Marque categorías con ROJO para moverlas juntas."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:436
+msgid "Programme information"
+msgstr "Información del programa"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:159
+msgid "Protocol"
+msgstr "Protocolo"
+
+#: ../GTIPTVPlayerPro/content_sort.py:17
+msgid "Provider order"
+msgstr "Orden del proveedor"
+
+#: ../GTIPTVPlayerPro/welcome_design.py:124 ../GTIPTVPlayerPro/welcome_design.py:131
+msgid "Ready to watch?"
+msgstr "¿Listo para ver?"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:345
+msgid "Release"
+msgstr "Versión"
+
+#: ../GTIPTVPlayerPro/content_sort.py:18
+msgid "Release date (newest first)"
+msgstr "Fecha de estreno (más recientes primero)"
+
+#: ../GTIPTVPlayerPro/content_sort.py:19
+msgid "Saved manual order"
+msgstr "Orden manual guardado"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:360
+msgid "Search for subtitles or change the filter."
+msgstr "Busque subtítulos o cambie el filtro."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:457
+msgid "Search language follows the interface language."
+msgstr "El idioma de búsqueda sigue el de la interfaz."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:27 ../GTIPTVPlayerPro/series_trailer_ui.py:148
+msgid "Searching for a trailer..."
+msgstr "Buscando un tráiler..."
+
+#: ../GTIPTVPlayerPro/series_trailer_ui.py:24
+msgid "Searching for the next episode trailer..."
+msgstr "Buscando el tráiler del próximo episodio..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:310
+#, python-brace-format
+msgid "Season {} · Episode {}"
+msgstr "Temporada {} · Episodio {}"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:1039 ../GTIPTVPlayerPro/discovery_ui.py:1075 ../GTIPTVPlayerPro/m3u_epg_ui.py:877
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1111 ../GTIPTVPlayerPro/m3u_epg_ui.py:1175
+msgid "Select a country"
+msgstr "Selecciona un país"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:389
+msgid "Select a folder or subtitle file."
+msgstr "Seleccione una carpeta o un archivo de subtítulos."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:249
+msgid "Select a playlist from the receiver, USB or mounted network storage."
+msgstr "Seleccione una lista del receptor, USB o almacenamiento de red montado."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:431
+msgid "Select a TS or M3U8 output supported by the server."
+msgstr "Seleccionar una salida TS o M3U8 compatible con el servidor."
+
+#: ../GTIPTVPlayerPro/utility_pages.py:456
+msgid "Select the video playback quality."
+msgstr "Seleccionar la calidad de reproducción de vídeo."
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected account"
+msgstr "Cuenta seleccionada"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:420
+msgid "Selected category"
+msgstr "Categoría seleccionada"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:213
+msgid "Selected channel"
+msgstr "Canal seleccionado"
+
+#: ../GTIPTVPlayerPro/browser_episodes.py:359
+msgid "Selected episode"
+msgstr "Episodio seleccionado"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:282
+msgid "Selected favorite"
+msgstr "Favorito seleccionado"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected folder"
+msgstr "Carpeta seleccionada"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:179 ../GTIPTVPlayerPro/utility_pages.py:459
+msgid "Selected item"
+msgstr "Elemento seleccionado"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:486
+msgid "Selected location"
+msgstr "Ubicación seleccionada"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected movie"
+msgstr "Película seleccionada"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:284
+msgid "Selected playlist"
+msgstr "Lista de reproducción seleccionada"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected search"
+msgstr "Búsqueda seleccionada"
+
+#: ../GTIPTVPlayerPro/vod_light.py:215
+msgid "Selected series"
+msgstr "Serie seleccionada"
+
+#: ../GTIPTVPlayerPro/accounts_design.py:151
+msgid "Selected source"
+msgstr "Fuente seleccionada"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:344 ../GTIPTVPlayerPro/auxiliary_presentation.py:387
+msgid "Selected subtitle"
+msgstr "Subtítulo seleccionado"
+
+#: ../GTIPTVPlayerPro/utility_design.py:270 ../GTIPTVPlayerPro/utility_pages.py:473
+msgid "Selected value"
+msgstr "Valor seleccionado"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:278
+msgid "Selected video"
+msgstr "Vídeo seleccionado"
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:61 ../GTIPTVPlayerPro/search_file_presentation.py:115
+msgid "Series information"
+msgstr "Información de la serie"
+
+#: ../GTIPTVPlayerPro/vod_light.py:214
+msgid "Series library"
+msgstr "Biblioteca de series"
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:111
+msgid "Series name"
+msgstr "Nombre de la serie"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:161
+msgid "Server information"
+msgstr "Información del servidor"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:22
+msgid "ServiceApp / ExtEplayer3 is unavailable or cannot run. Install it and restart Enigma2."
+msgstr "ServiceApp / ExtEplayer3 no está disponible o no puede ejecutarse. Instálelo y reinicie Enigma2."
+
+#: ../GTIPTVPlayerPro/utility_design.py:269 ../GTIPTVPlayerPro/utility_pages.py:470
+msgid "Setting information"
+msgstr "Información del ajuste"
+
+#: ../GTIPTVPlayerPro/m3u_epg_ui.py:1112
+msgid "Showing the saved country list."
+msgstr "Se muestra la lista de países guardada."
+
+#: ../GTIPTVPlayerPro/discovery_ui.py:60
+msgid "Similar Series"
+msgstr "Series similares"
+
+#: ../GTIPTVPlayerPro/main.py:3666
+msgid "Software update"
+msgstr "Actualización de software"
+
+#: ../GTIPTVPlayerPro/vod_discovery.py:29
+msgid "Sort"
+msgstr "Ordenar"
+
+#: ../GTIPTVPlayerPro/sorting_ui.py:11
+msgid "Sort categories"
+msgstr "Ordenar categorías"
+
+#: ../GTIPTVPlayerPro/content_sort.py:24
+msgid "Sort channels"
+msgstr "Ordenar canales"
+
+#: ../GTIPTVPlayerPro/content_sort.py:23
+msgid "Sort content"
+msgstr "Ordenar contenido"
+
+#: ../GTIPTVPlayerPro/content_sort.py:22 ../GTIPTVPlayerPro/vod_discovery.py:30 ../GTIPTVPlayerPro/vod_light.py:65
+#: ../GTIPTVPlayerPro/vod_light.py:677 ../GTIPTVPlayerPro/vod_light.py:1173 ../GTIPTVPlayerPro/vod_light.py:1178
+msgid "Sorting"
+msgstr "Ordenación"
+
+#: ../GTIPTVPlayerPro/content_sort.py:26
+msgid "Sorting requires the complete category. Please wait or retry."
+msgstr "La ordenación requiere la categoría completa. Espera o vuelve a intentarlo."
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:246 ../GTIPTVPlayerPro/seven_presentation.py:160
+msgid "Source information"
+msgstr "Información de la fuente"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:237
+msgid "Source location"
+msgstr "Ubicación de la fuente"
+
+#: ../GTIPTVPlayerPro/youtube_live.py:31
+msgid "Sports"
+msgstr "Deportes"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:393
+msgid "Subtitle files: SRT / ASS / SSA / SUB / VTT"
+msgstr "Archivos de subtítulos: SRT / ASS / SSA / SUB / VTT"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:415
+msgid "Summary"
+msgstr "Resumen"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:250
+msgid "Supported format"
+msgstr "Formato compatible"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:397
+msgid "Temporary local web session"
+msgstr "Sesión web local temporal"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:135
+msgid "Test status"
+msgstr "Estado de la prueba"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:23
+msgid "The YouTube playback service is unavailable. Check the player settings."
+msgstr "El servicio de reproducción de YouTube no está disponible. Compruebe la configuración del reproductor."
+
+#: ../GTIPTVPlayerPro/content_sort.py:25
+msgid "This source does not provide dates for this sort order."
+msgstr "Esta fuente no proporciona fechas para este orden."
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:437
+msgid "Time"
+msgstr "Hora"
+
+#: ../GTIPTVPlayerPro/front_panel.py:140
+msgid "Total"
+msgstr "Total"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:26
+msgid "Trying a compatible YouTube stream..."
+msgstr "Probando una transmisión de YouTube compatible..."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:189
+msgid "Update plan"
+msgstr "Plan de actualización"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:437
+msgid "Use LEFT / RIGHT to change the value."
+msgstr "Usar IZQUIERDA / DERECHA para cambiar el valor."
+
+#: ../GTIPTVPlayerPro/search_file_presentation.py:205
+msgid "View connected storage locations."
+msgstr "Ver las ubicaciones de almacenamiento conectadas."
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:195
+msgid "Waking from deep standby is disabled"
+msgstr "La activación desde reposo profundo está deshabilitada"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:452
+msgid "Weather display settings"
+msgstr "Ajustes de visualización del tiempo"
+
+#: ../GTIPTVPlayerPro/auxiliary_presentation.py:248
+msgid "Web address"
+msgstr "Dirección web"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:214
+msgid "XMLTV channel"
+msgstr "Canal XMLTV"
+
+#: ../GTIPTVPlayerPro/youtube_startup.py:24
+msgid "YouTube playback did not start. Check the connection and player."
+msgstr "La reproducción de YouTube no se inició. Compruebe la conexión y el reproductor."
+
+#: ../GTIPTVPlayerPro/content_sort.py:20
+msgid "Z–A"
+msgstr "Z–A"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:137
+#, python-brace-format
+msgid "{} / {} completed"
+msgstr "{} / {} completados"
+
+#: ../GTIPTVPlayerPro/broadcast_presentation.py:335
+#, python-brace-format
+msgid "{} categories · {} / {}"
+msgstr "{} categorías · {} / {}"
+
+#: ../GTIPTVPlayerPro/utility_pages.py:464
+#, python-brace-format
+msgid "{} channels · {} events"
+msgstr "{} canales · {} eventos"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} DVB services"
+msgstr "{} servicios DVB"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} favorites · Page {} / {}"
+msgstr "{} favoritos · Página {} / {}"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:261
+#, python-brace-format
+msgid "{} items · {} / {} pages"
+msgstr "{} elementos · {} / {} páginas"
+
+#: ../GTIPTVPlayerPro/seven_presentation.py:208
+#, python-brace-format
+msgid "{} mapped"
+msgstr "{} asignados"

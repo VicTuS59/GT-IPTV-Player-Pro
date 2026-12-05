@@ -120,6 +120,8 @@ def _player_config():
         section.cinematic_view = ConfigYesNo(default=True)
     if not hasattr(section, "vod_layout"):
         section.vod_layout = ConfigSelection(default="list", choices=list(VOD_LAYOUTS))
+    if not hasattr(section, "classic_number_seek"):
+        section.classic_number_seek = ConfigYesNo(default=False)
     if not hasattr(section, "show_in_main_menu"):
         section.show_in_main_menu = ConfigYesNo(default=True)
     if not hasattr(section, "dashboard_order"):
@@ -422,6 +424,7 @@ class PlayerSettings(object):
         auto_login_source="",
         infobar_timeout=DEFAULT_INFOBAR_TIMEOUT,
         vod_layout="list",
+        classic_number_seek=False,
     ):
         self.live_service_type = supported_service_type(
             live_service_type, 5002
@@ -447,6 +450,7 @@ class PlayerSettings(object):
         self.infobar_timeout = normalize_infobar_timeout(infobar_timeout)
         self.cinematic_view = bool(cinematic_view)
         self.vod_layout = vod_layout if vod_layout in VOD_LAYOUTS else "list"
+        self.classic_number_seek = classic_number_seek is True
         self.show_in_main_menu = bool(show_in_main_menu)
         self.channel_highlight = normalize_channel_highlight(channel_highlight)
         self.selection_border = normalize_selection_border(
@@ -476,6 +480,7 @@ class PlayerSettings(object):
             ),
             cinematic_view=payload.get("cinematic_view", True),
             vod_layout=payload.get("vod_layout", "list"),
+            classic_number_seek=payload.get("classic_number_seek", False),
             show_in_main_menu=payload.get("show_in_main_menu", True),
             channel_highlight=payload.get(
                 "channel_highlight", DEFAULT_CHANNEL_HIGHLIGHT
@@ -506,6 +511,7 @@ class PlayerSettings(object):
             "infobar_timeout": self.infobar_timeout,
             "cinematic_view": self.cinematic_view,
             "vod_layout": self.vod_layout,
+            "classic_number_seek": self.classic_number_seek,
             "show_in_main_menu": self.show_in_main_menu,
             "channel_highlight": self.channel_highlight,
             "selection_border": self.selection_border,
@@ -611,6 +617,7 @@ def _settings_from_config(section):
         ),
         cinematic_view=section.cinematic_view.value,
         vod_layout=getattr(getattr(section, "vod_layout", None), "value", "list"),
+        classic_number_seek=getattr(getattr(section, "classic_number_seek", None), "value", False),
         show_in_main_menu=section.show_in_main_menu.value,
         channel_highlight=channel_highlight,
         selection_border=selection_border,
@@ -691,6 +698,8 @@ def _store_config_settings(section, settings, migrated=True):
         )
         if hasattr(section, "vod_layout"):
             _set_config_value(section.vod_layout, settings.vod_layout)
+        if hasattr(section, "classic_number_seek"):
+            _set_config_value(section.classic_number_seek, settings.classic_number_seek)
         _set_config_value(
             section.show_in_main_menu,
             bool(settings.show_in_main_menu),

@@ -5,7 +5,7 @@ from unittest.mock import Mock
 P=Path(__file__).resolve().parents[1]/'GTIPTVPlayerPro'
 common_tree=ast.parse((P/'browser_common.py').read_bytes())
 picon_url_methods=[node for node in common_tree.body if isinstance(node,ast.FunctionDef)
-                   and node.name in ('_live_picon_url','_live_picon_path_is_current')]
+                   and node.name in ('_live_picon_url','_live_picon_path_is_current','_start_browser_worker')]
 spec=importlib.util.spec_from_file_location('_live_picon_retry_policy',P/'live_picon_retry.py')
 policy=importlib.util.module_from_spec(spec);spec.loader.exec_module(policy)
 tree=ast.parse((P/'browser_player.py').read_bytes())
@@ -13,7 +13,7 @@ klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='GTExt
 NAMES={'_is_live_item','_live_network_silent','_live_picon_status','_defer_live_picon','_live_picon_tick',
        '_live_snapshot_for_current_item','_remember_live_snapshot_component',
        '_apply_live_snapshot_picon','_live_info_missing_components','_arm_live_info_fallback',
-       '_schedule_live_info_completion','_start_live_info_completion','_publish_live_info_result',
+       '_schedule_live_info_completion','_schedule_live_info_poll','_start_live_info_completion','_publish_live_info_result',
        '_load_live_info_picon_worker','_apply_live_info_result','_live_info_tick','_apply_picon',
        '_sync_picon_visibility','show_info','_reset_picon_display','_cancel_live_info_state','_picon_tick'}
 METHODS=[n for n in klass.body if isinstance(n,ast.FunctionDef) and n.name in NAMES]
@@ -51,7 +51,7 @@ class Token:
         if not self.active():raise Cancelled()
 
 class Thread:
-    def __init__(self,target,args):self.target=target;self.args=args;self.daemon=False
+    def __init__(self,target,args,daemon=False):self.target=target;self.args=args;self.daemon=daemon
     def start(self):self.target(*self.args)
 
 class Handle:
@@ -103,7 +103,8 @@ def player(cached=False,download=None,decode=None,source='xtream',thread_class=T
             _picon_failure_remaining=lambda url:max(0,model.cooldown-clock()),
             _discard_invalid_live_picon_cache=model.purge,_load_live_picon_path=model.fetch,
             _WorkerToken=Token,_WorkerCancelled=Cancelled,_cancel_worker_token=lambda token:token.cancel() if token else None,
-            _debug=lambda *args:None,threading=types.SimpleNamespace(Thread=thread_class,Event=threading.Event),
+            _debug=lambda *args:None,log_event=lambda *args:None,
+            threading=types.SimpleNamespace(Thread=thread_class,Event=threading.Event),
             attach_native_alpha_pixmap=lambda *a,**kw:model.paint('alpha',*a,**kw),
             attach_pixmap=lambda *a,**kw:model.paint('compatibility',*a,**kw))
     exec(compile(ast.fix_missing_locations(ast.Module(body=picon_url_methods+METHODS,type_ignores=[])),'actual-live-picon-methods','exec'),ns)
@@ -224,6 +225,37 @@ class FlowTests(unittest.TestCase):
         old.target(*old.args)
         self.assertTrue(s._picon_visible);self.assertEqual(s._live_info_results,{})
         self.assertEqual([path for kind,path,tid in m.paint_calls],['/fixture/C.png'])
+
+    def test_download_reply_after_native_screen_disposal_is_discarded(self):
+        for clears_attributes in (True, False):
+            with self.subTest(clears_attributes=clears_attributes):
+                screen, model, clock = player()
+                token, event = Token(5), threading.Event()
+                screen._live_info_state = {
+                    'generation': screen._generation,
+                    'stream_id': 'B',
+                    'tokens': {'picon_path': token},
+                    'events': {'picon_path': event},
+                }
+                results = screen._live_info_results
+                worker = screen._load_live_info_picon_worker
+
+                def finish_after_exit(*args, **kwargs):
+                    screen._closed = True
+                    screen._cancel_live_info_state()
+                    if clears_attributes:
+                        vars(screen).clear()
+                    else:
+                        for name in tuple(vars(screen)):
+                            setattr(screen, name, None)
+                    return '/fixture/late.png'
+
+                worker.__globals__['_load_live_picon_path'] = finish_after_exit
+                worker(2, 'B', screen.current_item, event, token)
+                self.assertTrue(event.is_set())
+                self.assertFalse(token.active())
+                self.assertEqual(results, {})
+                self.assertEqual(model.paint_calls, [])
     def test_info_reopening_resumes_cancelled_work_without_resetting_attempts(self):
         pending=[]
         class Delayed(Thread):

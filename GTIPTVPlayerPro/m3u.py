@@ -87,6 +87,18 @@ _M3U_REGISTRY_LOCK = threading.RLock()
 _SOURCE_ID_CHARACTERS = frozenset(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
 )
+_DNS_LOOKUP_WARNING = N_(
+    "Could not resolve the server name. Check your device's network and DNS settings."
+)
+_DNS_ADDRESS_WARNING = N_(
+    "DNS returned an unusable IP address for this server. Check the DNS settings on your device or router."
+)
+
+
+class _M3UResolutionError(ContentError):
+    def __init__(self, message, reason, dns_warning):
+        super().__init__(message, reason)
+        self.dns_warning = dns_warning
 
 
 def _local_root_tuple(roots):
@@ -1210,6 +1222,8 @@ class M3UContentClient(object):
             result["status"] = "error"
             result["reason"] = str(error)
             result["reason_code"] = error.reason
+            if getattr(error, "dns_warning", ""):
+                result["dns_warning"] = error.dns_warning
             return result
 
     health = source_health
@@ -1333,6 +1347,8 @@ class M3UContentClient(object):
                 and cache_age <= REMOTE_CACHE_STALE_SECONDS
             ):
                 diagnostic = self._diagnostic_for_cache(cache, "stale-cache", True)
+                if getattr(error, "dns_warning", ""):
+                    diagnostic["dns_warning"] = error.dns_warning
                 return cache, diagnostic
             raise
 
@@ -1734,6 +1750,7 @@ def _parse_m3u(data, source, deadline, check_limits):
         )
 
     header_seen = False
+    endlist_seen = False
     archive_defaults = {}
     pending = None
     next_group = ""
@@ -1754,7 +1771,11 @@ def _parse_m3u(data, source, deadline, check_limits):
         if not stripped:
             continue
         upper = stripped.upper()
-        if upper.startswith("#EXT-X-"):
+        if endlist_seen or upper.startswith("#EXT-X-"):
+            # Some channel lists append this tag after their last playable entry.
+            if not endlist_seen and raw_records and upper == "#EXT-X-ENDLIST":
+                endlist_seen = True
+                continue
             raise ContentError(
                 N_("The selected file is an HLS stream manifest, not a channel list."),
                 ContentError.INVALID_RESPONSE,
@@ -2993,13 +3014,14 @@ def _remote_url_info(value):
     }
 
 
-def _allowed_remote_address(value):
+def _allowed_remote_address(value, dns_warning=""):
     try:
         address = ipaddress.ip_address(str(value).split("%", 1)[0])
     except ValueError as error:
-        raise ContentError(
+        raise _M3UResolutionError(
             N_("M3U host address is invalid."),
             ContentError.CONNECTION,
+            dns_warning,
         ) from error
     if (
         address.is_unspecified
@@ -3008,9 +3030,10 @@ def _allowed_remote_address(value):
         or address.is_multicast
         or address.is_reserved
     ):
-        raise ContentError(
+        raise _M3UResolutionError(
             N_("M3U host address is not allowed."),
             ContentError.ACCESS_DENIED,
+            dns_warning,
         )
     # ``is_private`` does not cover every address which is outside the public
     # Internet.  In particular, the shared 100.64.0.0/10 range used by CGNAT
@@ -3027,6 +3050,14 @@ def _resolve_remote(
     deadline=None,
     check_limits=None,
 ):
+    hostname = info["hostname"]
+    try:
+        ipaddress.ip_address(hostname.split("%", 1)[0])
+    except ValueError:
+        lookup_warning, address_warning = _DNS_LOOKUP_WARNING, _DNS_ADDRESS_WARNING
+    else:
+        lookup_warning = address_warning = ""
+
     if not _DNS_SLOTS.acquire(blocking=False):
         raise ContentError(
             N_("M3U host name resolution is busy."),
@@ -3038,7 +3069,7 @@ def _resolve_remote(
     def lookup():
         try:
             result["answers"] = resolver(
-                info["hostname"],
+                hostname,
                 int(info["port"]),
                 socket.AF_UNSPEC,
                 socket.SOCK_STREAM,
@@ -3061,9 +3092,10 @@ def _resolve_remote(
             check_limits(deadline)
     if result["error"] is not None:
         error = result["error"]
-        raise ContentError(
+        raise _M3UResolutionError(
             N_("M3U host name could not be resolved."),
             ContentError.CONNECTION,
+            lookup_warning if isinstance(error, OSError) else "",
         ) from error
     answers = result["answers"] or []
     addresses = []
@@ -3072,14 +3104,15 @@ def _resolve_remote(
         sockaddr = answer[4]
         if not sockaddr:
             continue
-        address, scope = _allowed_remote_address(sockaddr[0])
+        address, scope = _allowed_remote_address(sockaddr[0], address_warning)
         scopes.add(scope)
         if address not in addresses:
             addresses.append(address)
     if not addresses or len(scopes) != 1:
-        raise ContentError(
+        raise _M3UResolutionError(
             N_("M3U host resolved to an unsafe address set."),
             ContentError.ACCESS_DENIED,
+            address_warning if addresses else lookup_warning,
         )
     scope = next(iter(scopes))
     if expected_scope is not None and scope != expected_scope:

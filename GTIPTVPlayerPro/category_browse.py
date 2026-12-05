@@ -159,15 +159,22 @@ class CategoryBrowseCatalog(MovieBrowseCatalog):
             self._state = dict(preparing=False, complete=False, movies=0, reason="")
             previous.close()
 
-    def borrow_search(self):
-        """Only an entirely loaded All list can satisfy account-wide search."""
+    def borrow_search(self, category_id=""):
+        """Borrow completed rows for the exact search scope."""
         if not self.condition.acquire(False):
             return None
         try:
-            if (self._closed or self._category_id != '' or self._state.get('preparing')
-                    or not self._state.get('complete')):
+            if self._closed:
                 return None
-            return self.index.borrow_search()
+            category_id = str(category_id or "")
+            if category_id == self._category_id:
+                if self._state.get("preparing") or not self._state.get("complete"):
+                    return None
+                return self.index.borrow_search()
+            cached = self._cached_indexes.get(category_id)
+            if cached is None or self._fresh_index(cached) is None:
+                return None
+            return cached.borrow_search()
         finally:
             self.condition.release()
 

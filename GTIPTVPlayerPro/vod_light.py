@@ -6,11 +6,13 @@ from types import SimpleNamespace
 
 from .i18n import _, localized_upper
 from .content import ContentError
+from .diagnostics import log_event
 from .typography import (clean_dynamic_text, ellipsize_dynamic_text,
     fit_dynamic_text, font_px, set_text_if_changed)
 from .provider_preview import catalogue_info
 from .metadata import media_metadata_ready
 from .scrollbar import update_scrollbar, hide_scrollbar
+from .source_loader import stop_timer
 from .vod_artwork import (backdrop_urls, cached_backdrop, cached_poster, cached_preview_backdrop,
                           download_backdrop, load_poster, load_preview_backdrop, poster_urls,
                           provider_backdrop_loader)
@@ -335,8 +337,7 @@ class LightVODMethods:
         self._light_cover_token=None
         self._light_cover_request=None
         self._light_cover_job=None
-        timer=getattr(self,'_light_cover_start_timer',None)
-        if timer is not None:timer.stop()
+        stop_timer(getattr(self, '_light_cover_start_timer', None))
         loader=getattr(self,'_light_cover_loader',None)
         if loader is not None:loader.cancel()
 
@@ -383,16 +384,12 @@ class LightVODMethods:
             return
         self._light_visible=False
         self._light_cancel_art()
-        detail_timer = self._light_field('detail_timer')
-        if detail_timer is not None:
-            detail_timer.stop()
+        stop_timer(self._light_field('detail_timer'))
         self._light_release()
 
     def _light_close(self):
         self._light_hidden()
-        timer = getattr(self, '_light_cover_start_timer', None)
-        if timer is not None:
-            timer.stop()
+        stop_timer(getattr(self, '_light_cover_start_timer', None))
         self._light_cover_start_connection = None
         self._light_list_delivery_job=None
         for name in ('_light_cover_loader', '_light_hero_loader', '_light_list_delivery'):
@@ -999,7 +996,11 @@ class LightVODMethods:
         self._light_cover_request=request
         self._light_cover_job=(request,item,info)
         # Selection has already settled before detail/artwork is requested.
-        self._light_cover_start_timer.start(0,True)
+        try:
+            self._light_cover_start_timer.start(0,True)
+        except (AttributeError, RuntimeError, OSError, TypeError, MemoryError) as error:
+            self._light_cancel_cover()
+            log_event('artwork', 'Could not start cover timer', error)
 
     def _light_start_cover(self):
         if getattr(self, '_closed', True) is not False:

@@ -10,6 +10,11 @@ except ImportError:
     ePythonMessagePump = None
 
 
+# Native screen return value for the Live TV shortcut.
+MANAGE_SOURCES_REQUESTED = object()
+NATIVE_TIMER_ERRORS = (AttributeError, OSError, RuntimeError, TypeError, MemoryError)
+
+
 def connect_timer(timer, callback):
     """Connect an Enigma2 timer. Keep the returned connection while it is in use."""
     signal = getattr(timer, "timeout", None)
@@ -17,13 +22,31 @@ def connect_timer(timer, callback):
     if callable(connect):
         try:
             return connect(callback)
-        except AttributeError:
+        except (AttributeError, TypeError):
             pass
     callbacks = getattr(timer, "callback", None)
     if callbacks is None:
         callbacks = signal.get()
     callbacks.append(callback)
     return None
+
+
+def stop_timer(timer):
+    """Stop optional Enigma2 timers without interrupting owner cleanup."""
+    if timer is not None:
+        try:
+            timer.stop()
+        except NATIVE_TIMER_ERRORS:
+            pass
+
+
+def start_timer(timer, delay, single=True):
+    """Arm an optional Enigma2 timer, reporting a failure to its owner."""
+    try:
+        timer.start(delay, single)
+    except NATIVE_TIMER_ERRORS:
+        return False
+    return True
 
 
 class SourceLoader:
@@ -40,7 +63,11 @@ class SourceLoader:
         self._wake_pending = False
         self._pump_failed = False
         self._pump = self._pump_connection = self._pump_callbacks = None
-        self._timer_connection = connect(timer, self.poll)
+        try:
+            self._timer_connection = connect(timer, self.poll)
+        except NATIVE_TIMER_ERRORS:
+            stop_timer(timer)
+            raise
         if ePythonMessagePump is not None:
             try:
                 pump = ePythonMessagePump()
@@ -51,32 +78,26 @@ class SourceLoader:
                     self._pump_callbacks = signal.get()
                     self._pump_callbacks.append(self._message)
                 self._pump = pump
-            except (AttributeError, RuntimeError, TypeError, OSError):
+            except NATIVE_TIMER_ERRORS:
                 self._disconnect_pump()
 
     def _disconnect_pump(self):
         connection, self._pump_connection = self._pump_connection, None
         callbacks, self._pump_callbacks = self._pump_callbacks, None
         if connection is not None:
-            disconnect = getattr(connection, "disconnect", None)
-            if callable(disconnect):
-                try:
+            try:
+                disconnect = getattr(connection, "disconnect", None)
+                if callable(disconnect):
                     disconnect()
-                except (AttributeError, RuntimeError, TypeError, OSError):
-                    pass
+            except NATIVE_TIMER_ERRORS:
+                pass
         if callbacks is not None:
             try:
                 callbacks.remove(self._message)
-            except ValueError:
+            except (ValueError,) + NATIVE_TIMER_ERRORS:
                 pass
         pump, self._pump = self._pump, None
-        if pump is not None:
-            stop = getattr(pump, "stop", None)
-            if callable(stop):
-                try:
-                    stop()
-                except (AttributeError, RuntimeError, TypeError, OSError):
-                    pass
+        stop_timer(pump)
 
     def _message(self, *unused):
         # Enigma2 dispatches this on eApp's main loop. Workers send only one
@@ -92,7 +113,7 @@ class SourceLoader:
             self._wake_pending = True
             try:
                 self._pump.send(0)
-            except (AttributeError, RuntimeError, TypeError, OSError):
+            except NATIVE_TIMER_ERRORS:
                 self._wake_pending = False
                 self._pump_failed = True
 
@@ -122,8 +143,16 @@ class SourceLoader:
             if self.closed:
                 return
             self.generation += 1
+            self.pending = self.result = None
+            self.waiting = False
+            # Arm delivery before a worker can pick up the request. The pump
+            # wakes the GUI; the timer also covers incomplete native bindings.
+            try:
+                self.timer.start(250 if self._pump is not None and not self._pump_failed else 40, True)
+            except NATIVE_TIMER_ERRORS:
+                stop_timer(self.timer)
+                raise
             self.pending = (self.generation, load)
-            self.result = None
             self.waiting = True
             if self.thread is None:
                 try:
@@ -134,9 +163,6 @@ class SourceLoader:
                     self.pending = None
                     self.result = (self.generation, None, error)
             self.condition.notify_all()
-        # The pump delivers completed work immediately. A slow watchdog
-        # covers incomplete vendor bindings; older images retain 40 ms polls.
-        self.timer.start(250 if self._pump is not None and not self._pump_failed else 40, True)
 
     def _run(self):
         while True:
@@ -164,7 +190,7 @@ class SourceLoader:
         with self.condition:
             if self.closed:
                 return
-            self.timer.stop()
+            stop_timer(self.timer)
             result = self.result
             self.result = None
             if result is not None and result[0] == self.generation:
@@ -177,19 +203,25 @@ class SourceLoader:
         if result is not None and result[0] == self.generation:
             self.apply(result[1], result[2])
         elif waiting:
-            self.timer.start(250 if self._pump is not None and not self._pump_failed else 40, True)
+            try:
+                self.timer.start(250 if self._pump is not None and not self._pump_failed else 40, True)
+            except NATIVE_TIMER_ERRORS as error:
+                self.cancel()
+                if self.apply is not None:
+                    self.apply(None, error)
 
     def cancel(self):
         """Discard pending/in-flight results while retaining the idle worker."""
-        self.timer.stop()
         with self.condition:
             self.generation += 1
             self.pending = self.result = None
             self.waiting = False
+        stop_timer(self.timer)
 
     def close(self):
-        self.timer.stop()
         with self.condition:
+            if self.closed:
+                return
             self.closed = True
             self.generation += 1
             self.pending = self.result = None
@@ -198,3 +230,4 @@ class SourceLoader:
             self._timer_connection = None
             self._disconnect_pump()
             self.condition.notify_all()
+        stop_timer(self.timer)

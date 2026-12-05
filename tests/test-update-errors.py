@@ -12,6 +12,8 @@ errors=__import__(NAME+'.update_errors',fromlist=['*'])
 protocol=__import__(NAME+'.update_protocol',fromlist=['*'])
 service=__import__(NAME+'.update_service',fromlist=['*'])
 i18n=__import__(NAME+'.i18n',fromlist=['*'])
+loader=__import__(NAME+'.source_loader',fromlist=['*'])
+ui=__import__(NAME+'.ui_update',fromlist=['*'])
 TREE=ast.parse((P/'update_ui.py').read_text())
 CONTROLLER=next(n for n in TREE.body if isinstance(n,ast.ClassDef) and n.name=='GTSoftwareUpdateScreen')
 
@@ -101,6 +103,8 @@ def controller(method_names):
  methods=[n for n in CONTROLLER.body if isinstance(n,ast.FunctionDef) and n.name in method_names]
  namespace=dict(textwrap=textwrap,format_error=errors.format_error,_=lambda s:s,STAGE_TEXTS=errors.STAGE_TEXTS,
                 LABELS={'title':'Software update','failed':'Update failed','busy':'Stop recordings'},
+                start_timer=loader.start_timer,stop_timer=loader.stop_timer,log_event=Mock(),
+                restore_parent_after_open_failure=ui.restore_parent_after_open_failure,
                 MessageBox=types.SimpleNamespace(TYPE_ERROR=0))
  exec(compile(ast.fix_missing_locations(ast.Module(body=methods,type_ignores=[])),'actual-update-ui-methods','exec'),namespace)
  return type('ActualUpdateController',(),{n.name:namespace[n.name] for n in methods})()

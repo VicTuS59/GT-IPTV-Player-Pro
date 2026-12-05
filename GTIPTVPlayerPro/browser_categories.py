@@ -29,7 +29,8 @@ from .category_browse import CategoryBrowseCatalog
 from .category_titles import load_category_titles
 from .vod_grid import CINEMATIC_POSTER_COLUMNS, GRID_PAGE_SIZE, PosterRetryQueue
 from .playback import resume_account_scope
-from .remote_footer import prepared_skin
+from .remote_footer import footer_item, prepared_skin
+from .source_loader import MANAGE_SOURCES_REQUESTED, stop_timer
 from .scrollbar import hide_scrollbar, update_scrollbar
 from .settings import load_player_settings
 from .typography import current_text_size, ellipsize_dynamic_text, set_text_if_changed
@@ -41,7 +42,10 @@ LIVE_PREVIEW_RETURN_RESTORE_MS = 160
 class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
     _vod_layout = "list"
 
-    def __init__(self, session, account, content_type, client=None, weather_settings_loader=None, weather_service=None, metadata_client=None, player_settings_loader=None, favorite_store=None, category_store=None, category_lock_store=None, vod_layout_category=None):
+    def __init__(self, session, account, content_type, client=None,
+                 weather_settings_loader=None, weather_service=None, metadata_client=None,
+                 player_settings_loader=None, favorite_store=None, category_store=None,
+                 category_lock_store=None, vod_layout_category=None, *, manage_sources_shortcut=False):
         self.account = account
         self.client = client or content_client_for(account)
         self.content_type = _validated_content_type(self.client, content_type)
@@ -122,12 +126,19 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
         self._weather_started = False
         self._weather_suspended = False
         self._weather_timer = eTimer()
-        _connect_timer(self._weather_timer, self._poll_weather)
+        self._weather_timer_connection = _connect_timer(self._weather_timer, self._poll_weather)
         if self.content_type == 'live':
             self._returned_preview = None
             self._returned_preview_timer = eTimer()
-            _connect_timer(self._returned_preview_timer, self._restore_returned_preview)
-            self._footer_layout_items = M3U_LIVE_CATEGORY_FOOTER_ITEMS if _client_supports(self.client, 'search') and _is_m3u_client(self.client) else LIVE_CATEGORY_FOOTER_ITEMS
+            self._returned_preview_timer_connection = _connect_timer(
+                self._returned_preview_timer, self._restore_returned_preview)
+            items = (M3U_LIVE_CATEGORY_FOOTER_ITEMS
+                     if _is_m3u_client(self.client) and _client_supports(self.client, 'search')
+                     else LIVE_CATEGORY_FOOTER_ITEMS)
+            if manage_sources_shortcut:
+                items = (footer_item('arrows', 'navigate'), items[2],
+                         footer_item('red', N_('Manage Sources'), 1.5)) + items[3:]
+            self._footer_layout_items = items
             self._screen_background_path = ''
             self._opaque_background = True
             self._footer_show_web_hint = False
@@ -268,7 +279,11 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             self._footer_content_y_offset = 0
             self._footer_show_web_hint = False
         title = CONTENT_LABELS[self.content_type][0]
-        GTAsyncListScreen.__init__(self, session, 'GTContentBrowserScreen', title, _('{}  |  Select a category').format(account.display_name), frameless_footer=self.content_type in ('movie', 'series'))
+        GTAsyncListScreen.__init__(
+            self, session, 'GTContentBrowserScreen', title,
+            _('{}  |  Select a category').format(account.display_name),
+            frameless_footer=self.content_type in ('movie', 'series'),
+            fit_horizontal_footer=self.content_type == 'live' and manage_sources_shortcut)
         if self.content_type == 'live':
             self['category_footer_art'] = Pixmap()
             self['server'] = Label('')
@@ -313,7 +328,21 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
                 self['weather_day_icon_{}'.format(index)] = Pixmap()
                 self['weather_day_high_{}'.format(index)] = Label('--°')
                 self['weather_day_low_{}'.format(index)] = Label('--°')
-            self['actions'] = ActionMap(['OkCancelActions', 'DirectionActions', 'ColorActions', 'MenuActions'], {'ok': self.open_selected, 'cancel': self.close, 'up': self.move_up, 'down': self.move_down, 'upRepeated': self.move_up, 'downRepeated': self.move_down, 'left': self.page_up, 'right': self.page_down, 'leftRepeated': self.page_up, 'rightRepeated': self.page_down, 'green': self.refresh_all, 'yellow': self.open_content_edit, 'blue': self.open_live_category_action, 'menu': self.open_weather_settings, 'red': self.close}, -1)
+            self['actions'] = ActionMap(
+                ['OkCancelActions', 'DirectionActions', 'ColorActions'],
+                {
+                    'ok': self.open_selected, 'cancel': self._close_live_categories,
+                    'up': self.move_up, 'down': self.move_down,
+                    'upRepeated': self.move_up, 'downRepeated': self.move_down,
+                    'left': self.page_up, 'right': self.page_down,
+                    'leftRepeated': self.page_up, 'rightRepeated': self.page_down,
+                    'green': self.refresh_all, 'yellow': self.open_content_edit,
+                    'blue': self.open_live_category_action,
+                    'red': (self._return_to_manage_sources if manage_sources_shortcut
+                            else self._close_live_categories),
+                },
+                -1,
+            )
             self._render_weather_waiting()
             if hasattr(self, 'onShown'):
                 self.onShown.append(self.start_weather)
@@ -337,7 +366,18 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             self.onLayoutFinish.append(self._refit_content_dynamic_layout)
             if self.content_type in ('movie', 'series'):
                 self.onLayoutFinish.append(self._prepare_cinematic_shadows)
-        if self.content_type == 'live': setup_broadcast(self, 'categories', self._footer_layout_items)
+        if self.content_type == 'live':
+            setup_broadcast(self, 'categories', self._footer_layout_items,
+                            use_remote_footer=manage_sources_shortcut)
+
+    def _return_to_manage_sources(self):
+        self._close_live_categories(MANAGE_SOURCES_REQUESTED)
+
+    def _close_live_categories(self, *result):
+        if getattr(self, '_closed', True) is not False:
+            return
+        self._stop()
+        self.close(*result)
 
     def _configure_vod(self):
         from .vod_light import configure
@@ -813,6 +853,8 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             refresh_category_list(self)
 
     def move_up(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if getattr(self, '_poster_grid_enabled', False) and self.content_type == 'movie' and (self._movie_focus == 'posters'):
             self._move_vod_grid('movie', 'up')
             return
@@ -830,6 +872,8 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             self._select_movie_category(self.selected_index - 1)
 
     def move_down(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if getattr(self, '_poster_grid_enabled', False) and self.content_type == 'movie' and (self._movie_focus == 'posters'):
             self._move_vod_grid('movie', 'down')
             return
@@ -844,6 +888,8 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
         self._select_movie_category(self.selected_index + 1)
 
     def page_up(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if getattr(self, '_poster_grid_enabled', False) and self.content_type == 'movie' and (self._movie_focus == 'posters'):
             self._move_vod_grid('movie', 'left')
             return
@@ -864,6 +910,8 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             self._select_movie_category(self.selected_index - self.page_size)
 
     def page_down(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if getattr(self, '_poster_grid_enabled', False) and self.content_type == 'movie' and (self._movie_focus == 'posters'):
             self._move_vod_grid('movie', 'right')
             return
@@ -962,7 +1010,8 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             widget.hide()
 
     def start_weather(self, force=False):
-        if self.content_type != 'live' or self._weather_loading or self._closed or self._weather_suspended or (self._weather_started and (not force)):
+        if (getattr(self, '_closed', True) is not False or self.content_type != 'live'
+                or self._weather_loading or self._weather_suspended or (self._weather_started and not force)):
             return
         settings = self._weather_settings_loader()
         self._render_weather_waiting(settings)
@@ -1003,14 +1052,15 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             error_text = str(caught)
         except Exception:
             error_text = 'Could not load the weather forecast'
-        if self._closed or self._weather_suspended or generation != self._weather_generation or (token is not None and (not token.active())):
+        if (getattr(self, '_closed', True) is not False or self._weather_suspended
+                or generation != self._weather_generation or (token is not None and not token.active())):
             return
         self._weather_forecast = forecast
         self._weather_error = error_text
         self._weather_ready = True
 
     def _poll_weather(self):
-        if self._closed:
+        if getattr(self, '_closed', True) is not False:
             return
         if not self._weather_ready:
             if self._weather_token is not None and self._weather_token.expired():
@@ -1054,13 +1104,6 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             self['weather_day_low_{}'.format(index)].setText('{:.0f}°'.format(day.minimum))
             self._apply_weather_icon('weather_day_icon_{}'.format(index), day.code)
         refresh_category_weather(self)
-
-    def open_weather_settings(self):
-        from .main import GTWeatherSettingsScreen
-        if hasattr(self.session, 'openWithCallback'):
-            self.session.openWithCallback(self._weather_settings_closed, GTWeatherSettingsScreen)
-        else:
-            self.session.open(GTWeatherSettingsScreen)
 
     def _suspend_for_playback(self, keep_catalog=False):
         """Silence optional parent work; search keeps the shared producer."""
@@ -1117,9 +1160,6 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
                 except Exception:
                     pass
 
-    def _weather_settings_closed(self, *args):
-        self.start_weather(force=True)
-
     def _stop_weather(self, suspend=False):
         self._weather_generation += 1
         _cancel_worker_token(self._weather_token)
@@ -1141,7 +1181,10 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
                 self._returned_preview = result.get('preview_restore')
                 if self._returned_preview is not None:
                     # The category frame is already queued for the renderer.
-                    self._returned_preview_timer.start(LIVE_PREVIEW_RETURN_RESTORE_MS, True)
+                    try:
+                        self._returned_preview_timer.start(LIVE_PREVIEW_RETURN_RESTORE_MS, True)
+                    except (AttributeError, TypeError, RuntimeError, OSError, MemoryError):
+                        self._restore_returned_preview()
                 category_id = str(result.get('category_id', '') or '')
                 for index, category in enumerate(self._entries):
                     if str(getattr(category, 'category_id', '') or '') == category_id:
@@ -1154,11 +1197,11 @@ class GTContentBrowserScreen(_FavoriteSupport, GTAsyncListScreen):
             self.start_weather()
 
     def _restore_returned_preview(self):
-        preview = self._returned_preview
+        preview = getattr(self, '_returned_preview', None)
         if preview is None:
             return
         self._returned_preview = None
-        self._returned_preview_timer.stop()
+        stop_timer(self._returned_preview_timer)
         from .browser_live import GTStreamListScreen
         GTStreamListScreen.restore_returned_preview(getattr(self.session, 'nav', None), *preview)
 

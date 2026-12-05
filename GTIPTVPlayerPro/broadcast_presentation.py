@@ -168,14 +168,21 @@ def install_ready_live_art(screen):
     install_opaque_panels(screen, screen._opaque_live_panels)
     _live_rows(screen)
 
-def setup(s,kind,items):
+def setup(s,kind,items,*,use_remote_footer=False):
     s._broadcast_kind=kind;s._seven_items=tuple(items)
+    s._broadcast_use_remote_footer = use_remote_footer
     w,h=skin_metadata(s.skin).size;s._seven_size=(w,h);s._seven_px=lambda n:max(1,round(n*min(w/1920.,h/1080.)));s._seven_rects={}
     s._r101_text={};s._r101_force_fit=False;s._r101_logo_signature=None
     if kind=='categories':
         from .native_live_category_list import NativeLiveCategoryList
         s['r101_category_list'] = NativeLiveCategoryList(w,h)
-    bind_missing(s);s.skin=prepared_skin(footer_style,s.skin,tuple(items))
+    bind_missing(s)
+    if use_remote_footer:
+        for name in s:
+            if name.startswith('r100_footer_sep_'):
+                show(s, name, False)
+    else:
+        s.skin=prepared_skin(footer_style,s.skin,tuple(items))
     if kind=='categories':
         from .opaque_row_art import DeferredOpaqueArt, install_opaque_panels
         s._opaque_category_panels = {}
@@ -246,7 +253,8 @@ def refresh(s):
     title=_(TITLES[kind]);title=_('Live TV categories') if kind=='categories' else title
     text(s,'r101_title',title,48);text(s,'r101_web_hint',_('Hold MENU for 3 seconds: Web interface'),20)
     {'playlists':_playlists,'categories':_categories,'live':_live,'archive':_archive}[kind](s)
-    _paint_footer(s,keys={'channel_page':'CH+/CH−'},sizes={'channel_page':28})
+    if not getattr(s, '_broadcast_use_remote_footer', False):
+        _paint_footer(s,keys={'channel_page':'CH+/CH−'},sizes={'channel_page':28})
 
 def _playlists(s):
     text(s,'subtitle','IPTV / XTREAM' if s.source_type=='xtream' else 'STALKER / MAC',28)

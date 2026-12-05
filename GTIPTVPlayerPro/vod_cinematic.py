@@ -11,12 +11,13 @@ from enigma import eTimer
 
 from .browser_categories import GTContentBrowserScreen
 from .browser_common import _WorkerToken, _cancel_worker_token, _connect_timer, _scale
+from .diagnostics import log_event
 from .i18n import _, localized_upper
 from .remote_footer import bind_layout_text, prepared_skin
 from .scrollbar import update_horizontal_scrollbar
 from .selected_row_scroll import clear_selection, select_label
 from .series_trailer_ui import add_hint_skin
-from .source_loader import SourceLoader
+from .source_loader import SourceLoader, stop_timer
 from .typography import clean_dynamic_text, ellipsize_dynamic_text, fit_dynamic_text, set_text_if_changed
 from .vod_artwork import cached_poster, load_poster, poster_urls
 from .vod_discovery import POSTERS, poster_geometry
@@ -40,6 +41,14 @@ class GTCinematicContentBrowserScreen(GTContentBrowserScreen):
         hero.set('name', 'light_hero')
         root.find("./widget[@name='{}_backdrop_scrim']".format(kind)).set('name', 'light_hero_caption_back')
         root.find("./widget[@name='{}_video_guard']".format(kind)).set('name', 'light_video_guard')
+        if getattr(self.client, 'source_type', '') == 'mhub':
+            caption = root.find("./widget[@name='{}_rail_caption']".format(kind))
+            caption.set('size', '{},{}'.format(px(534), px(24)))
+            ET.SubElement(root, 'widget', name='vod_playback_message',
+                          position='{},{}'.format(px(620), px(556)),
+                          size='{},{}'.format(px(885), px(23)),
+                          font='Regular;{}'.format(px(22)), foregroundColor='#8FE7F1',
+                          transparent='1', zPosition='22', valign='center', noWrap='1')
         self.skin = ET.tostring(root, encoding='unicode')
         self._light_geometry = {'hero': hero_rect, 'font': px}
         self._poster_image_width = min(342, poster_geometry(width, height, px)['tiles'][0]['image'][2])
@@ -85,6 +94,10 @@ class GTCinematicContentBrowserScreen(GTContentBrowserScreen):
 
     _setup_movie_widgets = _setup_cinematic_widgets
     _setup_series_widgets = _setup_cinematic_widgets
+
+    def _resume_after_playback_resolution_failure(self):
+        if getattr(self, '_closed', True) is False:
+            self._favorite_browser_shown()
 
     def _light_layout_ready(self):
         if getattr(self, '_closed', True) is not False:
@@ -260,9 +273,7 @@ class GTCinematicContentBrowserScreen(GTContentBrowserScreen):
         return self._light_field('selected_index', 0) % POSTERS
 
     def _rail_cancel(self):
-        timer = getattr(self, '_rail_timer', None)
-        if timer is not None:
-            timer.stop()
+        stop_timer(getattr(self, '_rail_timer', None))
         request = getattr(self, '_rail_request', None)
         if request is not None:
             slot, token = request
@@ -288,7 +299,10 @@ class GTCinematicContentBrowserScreen(GTContentBrowserScreen):
 
     def _rail_schedule(self):
         if self._rail_next_slot() is not None:
-            self._rail_timer.start(45, True)
+            try:
+                self._rail_timer.start(45, True)
+            except (AttributeError, RuntimeError, OSError, TypeError, MemoryError) as error:
+                log_event('artwork', 'Could not start cinematic poster timer', error)
 
     def _rail_start(self):
         slot = self._rail_next_slot()

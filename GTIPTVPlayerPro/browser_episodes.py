@@ -96,7 +96,7 @@ class GTEpisodeListScreen(_FavoriteSupport, GTAsyncListScreen):
         self['actions'] = ActionMap(['OkCancelActions', 'DirectionActions', 'ColorActions', 'MenuActions'], {'ok': self.open_selected, 'oklong': self.toggle_selected_watched, 'ok_long': self.toggle_selected_watched, 'menu': self.download_selected, 'cancel': self.close, 'up': self.move_up, 'down': self.move_down, 'upRepeated': self.move_up, 'downRepeated': self.move_down, 'left': self.episode_left, 'right': self.episode_right, 'leftRepeated': self.episode_left, 'rightRepeated': self.episode_right, 'red': self.toggle_series_favorite, 'green': self.start_load}, -1)
         self['channel_actions'] = ActionMap(['MoviePlayerActions'], {'channelUp': self.previous_page, 'channelDown': self.next_page}, -1)
         self._episode_clock_timer = eTimer()
-        _connect_timer(self._episode_clock_timer, self._episode_clock_tick)
+        self._episode_clock_connection = _connect_timer(self._episode_clock_timer, self._episode_clock_tick)
         self.onExecBegin.append(self._bind_episode_keys)
         self.onExecEnd.append(self._unbind_episode_keys)
         self.onShown.append(self._episode_screen_shown)
@@ -128,7 +128,7 @@ class GTEpisodeListScreen(_FavoriteSupport, GTAsyncListScreen):
         self._episode_clock_tick()
 
     def _episode_clock_tick(self):
-        if self._closed:
+        if getattr(self, '_closed', True):
             return
         set_text_if_changed(self['episode_clock'], time.strftime('%H:%M'))
         if bool(getattr(self, 'execing', True)):
@@ -174,6 +174,7 @@ class GTEpisodeListScreen(_FavoriteSupport, GTAsyncListScreen):
 
     def _stop_episode_screen(self):
         self._unbind_episode_keys()
+        self._episode_clock_connection = None
         self._episode_ok_key.close()
         _cancel_worker_token(self._episode_art_token)
         self._episode_art_token = None
@@ -533,7 +534,7 @@ class GTEpisodeListScreen(_FavoriteSupport, GTAsyncListScreen):
             set_text_if_changed(self['message'], (_('Marked as watched') if mutation[1] else _('Marked as not watched')) if confirmed else _('Could not save watched status.'))
 
     def _episode_playback_closed(self, *args):
-        if not self._closed:
+        if getattr(self, '_closed', True) is False:
             self._request_episode_state()
 
     def open_selected(self):

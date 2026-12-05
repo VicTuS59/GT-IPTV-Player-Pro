@@ -1,13 +1,15 @@
 # -*- coding: utf-8 -*-
 # SPDX-FileCopyrightText: 2026 VicTuS59
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Manage user-entered mHub sources and open their native Live TV browser."""
+"""Manage user-entered mHub sources and open their native browsers."""
 
+import threading
 import uuid
 
 from Screens.MessageBox import MessageBox
 
 from .i18n import _
+from .source_loader import MANAGE_SOURCES_REQUESTED, SourceLoader, connect_timer
 from .mhub_sources import (
     MHubSource,
     MHubSourceConflict,
@@ -17,7 +19,42 @@ from .mhub_sources import (
 )
 
 
-def open_mhub_sources(session):
+class _MHubConnectingScreen(MessageBox):
+    def __init__(self, session, client):
+        from enigma import eTimer
+
+        MessageBox.__init__(self, session, _("Connecting..."), MessageBox.TYPE_INFO)
+        self.skinName = "MessageBox"
+        self._client = client
+        self._cancel_event = threading.Event()
+        self._reader = SourceLoader(eTimer(), connect_timer, self._loaded)
+        self.onLayoutFinish.append(self._start_read)
+        self.onClose.append(self._stop_read)
+
+    def _start_read(self):
+        reader = getattr(self, "_reader", None)
+        if reader is not None and not reader.waiting:
+            client, cancel_event = self._client, self._cancel_event
+
+            def read():
+                with client.request_scope(cancel_event=cancel_event):
+                    return client.discover_capabilities()
+
+            reader.request(read)
+
+    def _loaded(self, capabilities, error):
+        if not getattr(self, "_reader", None):
+            return
+        self.close((capabilities, error))
+
+    def _stop_read(self):
+        reader, self._reader = getattr(self, "_reader", None), None
+        if reader is not None:
+            self._cancel_event.set()
+            reader.close()
+
+
+def open_mhub_sources(session, *, on_manage_sources=None):
     try:
         from Screens.ChoiceBox import ChoiceBox
     except ImportError:
@@ -25,15 +62,16 @@ def open_mhub_sources(session):
     if ChoiceBox is None or not callable(getattr(session, "openWithCallback", None)):
         session.open(MessageBox, _("Source unavailable"), MessageBox.TYPE_ERROR)
         return
-    _MHubSourceManager(session, ChoiceBox).open()
+    _MHubSourceManager(session, ChoiceBox, on_manage_sources=on_manage_sources).open()
 
 
 class _MHubSourceManager:
     TITLE = "mHub v2"
 
-    def __init__(self, session, choice_box):
+    def __init__(self, session, choice_box, *, on_manage_sources=None):
         self.session = session
         self.choice_box = choice_box
+        self._on_manage_sources = on_manage_sources
 
     def open(self, *unused):
         try:
@@ -71,7 +109,7 @@ class _MHubSourceManager:
     def _action_selected(self, source, selection):
         action = selection[1] if selection else ""
         if action == "open":
-            self._open_live(source)
+            self._open_source(source)
         elif action == "edit":
             self._edit_name(source)
         elif action == "delete":
@@ -156,18 +194,54 @@ class _MHubSourceManager:
             return
         self.open()
 
-    def _open_live(self, source):
+    def _open_source(self, source):
         from .content import ContentError
         from .mhub import MHubContentClient
 
         try:
             client = MHubContentClient(source)
-        except ContentError:
+        except (ContentError, OSError, RuntimeError, ValueError, MemoryError):
             self._message(_("Source unavailable"), self.open)
             return
+        try:
+            self.session.openWithCallback(
+                lambda result=None, *unused: self._source_opened(source, client, result),
+                _MHubConnectingScreen, client,
+            )
+        except (AttributeError, OSError, RuntimeError, TypeError, MemoryError):
+            self._message(_("Source unavailable"), self.open)
 
-        from .browser_categories import GTContentBrowserScreen
+    def _source_opened(self, source, client, result):
+        from .content import ContentError
 
-        self.session.openWithCallback(
-            self.open, GTContentBrowserScreen, source, "live", client=client,
-        )
+        if not isinstance(result, tuple) or len(result) != 2:
+            self.open()
+            return
+        capabilities, error = result
+        if not capabilities or error is not None:
+            message = _(str(error)) if isinstance(error, ContentError) else _("Source unavailable")
+            self._message(message, self.open)
+            return
+        try:
+            if capabilities.intersection(("movie", "series")):
+                from .main import GTDashboardScreen
+
+                self.session.openWithCallback(
+                    self._browser_closed, GTDashboardScreen, source, content_client=client,
+                )
+            else:
+                from .browser_categories import GTContentBrowserScreen
+
+                self.session.openWithCallback(
+                    self._browser_closed, GTContentBrowserScreen, source, "live", client=client,
+                    manage_sources_shortcut=True,
+                )
+        except (ContentError, AttributeError, OSError, RuntimeError, TypeError, ValueError, MemoryError):
+            self._message(_("Could not open the content list."), self.open)
+
+    def _browser_closed(self, result=None, *unused):
+        if result is MANAGE_SOURCES_REQUESTED:
+            if self._on_manage_sources is not None:
+                self._on_manage_sources()
+            return
+        self.open()

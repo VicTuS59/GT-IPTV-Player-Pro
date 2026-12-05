@@ -429,6 +429,8 @@ class DiscoveryVODMethods:
         getattr(self,'_select_'+kind)(index)
 
     def _discovery_ok(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if self._discovery_drawer_open:self._discovery_choose_category(self._discovery_category_cursor)
         elif self._discovery_tabs_focused:
             if self._discovery_tab_cursor==4:self._discovery_toggle_categories()
@@ -436,6 +438,8 @@ class DiscoveryVODMethods:
         else:self.open_selected()
 
     def _discovery_cancel(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         if self._discovery_drawer_open:self._discovery_toggle_categories()
         elif self._discovery_tabs_focused:
             self._discovery_tabs_focused=False;self._discovery_set_focus();self._discovery_render_posters();self._render_discovery_navigation()

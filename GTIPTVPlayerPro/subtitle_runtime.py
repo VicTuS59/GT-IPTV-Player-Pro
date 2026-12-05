@@ -13,6 +13,7 @@ import time
 
 from .diagnostics import log_event
 from .i18n import N_, _
+from .source_loader import connect_timer
 from .subtitle_clock import SubtitlePlaybackClock
 from .online_subtitles import active_subtitle_text, annotate_subtitle_results, parse_subtitle, POLISH_PROVIDERS, polish_search_providers, provider_display_name, retime_subtitle_cues, save_subtitle_file, subtitle_client, subtitle_result_sort_key, subtitle_search_available
 from .online_subtitles import subtitle_recommendation_prefix
@@ -64,17 +65,11 @@ _ERROR_MESSAGES = {
 
 def _connect_timer(timer, callback):
     if timer is None:
-        return False
+        return None
     try:
-        timer.callback.append(callback)
-        return True
+        return connect_timer(timer, callback)
     except Exception:
-        pass
-    try:
-        timer.timeout.connect(callback)
-        return True
-    except Exception:
-        return False
+        return None
 
 
 def _desktop_size():
@@ -262,7 +257,7 @@ class IndependentSubtitleRenderer(object):
         self.timer_factory = timer_factory if timer_factory is not None else eTimer
         self.overlay_factory = overlay_factory
         self.timer = self.timer_factory() if callable(self.timer_factory) else None
-        _connect_timer(self.timer, self._tick)
+        self._timer_connection = _connect_timer(self.timer, self._tick)
         self.overlay = None
         self.cues = ()
         self.starts = ()
@@ -717,6 +712,7 @@ class IndependentSubtitleRenderer(object):
             return
         self.closed = True
         self.disable()
+        self._timer_connection = None
         self._ui_obscured_owners.clear()
         self._ui_obscured_requested = False
         self._ui_obscured = False
@@ -753,7 +749,7 @@ class OnlineSubtitleController(object):
         )
         timer_type = timer_factory if timer_factory is not None else eTimer
         self.poll_timer = timer_type() if callable(timer_type) else None
-        _connect_timer(self.poll_timer, self._poll)
+        self._poll_timer_connection = _connect_timer(self.poll_timer, self._poll)
         self._events = deque()
         self._event_lock = threading.Lock()
         self._generation = 0
@@ -1795,6 +1791,8 @@ class OnlineSubtitleController(object):
         return self.renderer.adjust_offset(absolute_ms=offset)
 
     def open_sync(self, on_finished=None):
+        if self._closed:
+            return False
         if not self.is_loaded:
             self._notify(N_("Load an independent subtitle before synchronizing it."))
             return False
@@ -1814,15 +1812,20 @@ class OnlineSubtitleController(object):
             (_("Show 1 second later"), 1000),
         )
         revision = self.renderer.content_revision
+        completed = False
 
-        def selected(selection):
+        def selected(selection=None):
+            nonlocal completed
+            if completed or self._closed:
+                return
+            completed = True
             try:
-                if self._closed or self.renderer.content_revision != revision:
+                if self.renderer.content_revision != revision:
                     return
-                value = selection[1] if selection else None
+                value = selection[1] if isinstance(selection, (tuple, list)) and len(selection) > 1 else None
                 if value == "reset":
                     offset = self.renderer.adjust_offset(absolute_ms=0)
-                elif value is not None:
+                elif value in (-1000, -500, 500, 1000):
                     offset = self.renderer.adjust_offset(delta_ms=value)
                 else:
                     offset = None
@@ -1832,15 +1835,21 @@ class OnlineSubtitleController(object):
                             offset / 1000.0
                         )
                     )
+            except Exception as error:
+                log_event("subtitles", "timing-menu-failed", error)
+                if not self._closed:
+                    self._notify(N_("Subtitle synchronization is unavailable on this image."))
             finally:
-                if callable(on_finished):
+                if not self._closed and callable(on_finished):
                     on_finished()
 
         try:
             opener(selected, ChoiceBox, _("Independent subtitle synchronization"), choices)
             return True
         except Exception:
-            self._notify(N_("Subtitle synchronization is unavailable on this image."))
+            completed = True
+            if not self._closed:
+                self._notify(N_("Subtitle synchronization is unavailable on this image."))
             return False
 
     def snapshot(self):
@@ -1937,4 +1946,5 @@ class OnlineSubtitleController(object):
                 self.poll_timer.stop()
             except Exception:
                 pass
+        self._poll_timer_connection = None
         self.renderer.close()

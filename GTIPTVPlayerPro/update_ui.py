@@ -3,15 +3,18 @@
 """Native update screen and quiet, throttled foreground notifications."""
 import threading
 import textwrap
-from .ui_update import set_visible
+from .ui_update import restore_parent_after_open_failure, set_visible
 from .typography import set_text_if_changed
 from .action_map import ActionMap
 from Screens.Screen import Screen
 from Screens.MessageBox import MessageBox
 from enigma import eTimer,getDesktop
 from . import PLUGIN_VERSION
+from .diagnostics import log_event
 from .i18n import _
-from .source_loader import SourceLoader, connect_timer as connect
+from .source_loader import (
+    NATIVE_TIMER_ERRORS, SourceLoader, connect_timer as connect, start_timer, stop_timer,
+)
 from .utility_design import NativeSkin,bind_missing
 from .auxiliary_layout import shell,panel,shared
 from .auxiliary_presentation import _footer_skin,_footer,text
@@ -75,10 +78,10 @@ class GTSoftwareUpdateScreen(Screen):
         w,h=skin_metadata(self.skin).size;self._seven_size=(w,h)
         self._seven_px=lambda n:max(1,round(n*min(w/1920.,h/1080.)));self._seven_rects={};self._seven_items=FOOTER
         install_remote_footer(self,FOOTER);bind_missing(self);self.skin=_footer_skin(self,FOOTER)
-        self._reader=SourceLoader(eTimer(),connect,self._applied)
-        self._progress_timer=eTimer();self._connect_timer(self._progress_timer,self._poll_progress)
-        self._restart_timer=eTimer();self._connect_timer(self._restart_timer,self._restart_ready)
-        self._error_timer=eTimer();self._connect_timer(self._error_timer,self._show_error)
+        self._reader = None
+        self._progress_timer = self._optional_timer(self._poll_progress)
+        self._restart_timer = self._optional_timer(self._restart_ready)
+        self._error_timer = self._optional_timer(self._show_error)
         self['actions']=ActionMap(['OkCancelActions','DirectionActions','ColorActions','MenuActions','ChannelSelectBaseActions','MoviePlayerActions'],{
             'ok':self.change,'cancel':self.back,'back':self.back,'up':self.up,'down':self.down,
             'upRepeated':self.up,'downRepeated':self.down,'left':self.change,'right':self.change,
@@ -90,16 +93,28 @@ class GTSoftwareUpdateScreen(Screen):
         self.onExecBegin.append(self._resumed)
         self.setTitle(message('title'));self._render()
 
-    def _connect_timer(self,timer,callback):
-        connection=connect(timer,callback)
-        if connection is not None:self._timer_connections.append(connection)
+    def _optional_timer(self, callback):
+        timer = None
+        try:
+            timer = eTimer()
+            connection = connect(timer, callback)
+            if connection is not None:
+                self._timer_connections.append(connection)
+            return timer
+        except NATIVE_TIMER_ERRORS:
+            stop_timer(timer)
+            return None
 
     def _layout_ready(self):
+        if getattr(self, '_closed', True):
+            return
         self._aux_force_fit=True
         try:self._render()
         finally:self._aux_force_fit=False
 
     def _shown(self):
+        if getattr(self, '_closed', True):
+            return
         if self._restart_pending:self._resumed();return
         if not self._initial:
             self._initial=True
@@ -109,27 +124,52 @@ class GTSoftwareUpdateScreen(Screen):
             self.check()
 
     def _start(self,kind,job):
-        if self._busy or self._closed:return
-        self._error_pending='';self._error_timer.stop()
-        self._busy=kind;self._cancel_event=threading.Event();self._detail='';self._pulse=0
-        self._set_feedback('verify' if kind=='install' else kind)
-        self._reader.request(job);self._progress_timer.start(200,True);self._render()
+        if getattr(self, '_closed', True) or self._busy:
+            return
+        self._error_pending = ''
+        stop_timer(self._error_timer)
+        self._busy = kind
+        self._detail = ''
+        self._pulse = 0
+        try:
+            self._cancel_event = threading.Event()
+            self._set_feedback('verify' if kind == 'install' else kind)
+            if self._reader is None:
+                self._reader = SourceLoader(eTimer(), connect, self._applied)
+            if not start_timer(self._progress_timer, 200):
+                stop_timer(self._progress_timer)
+                # Installation needs this timer to check recording/download
+                # activity on the GUI thread before invoking opkg.
+                if kind == 'install':
+                    raise UpdateError('failed')
+            self._reader.request(job)
+        except (UpdateError,) + NATIVE_TIMER_ERRORS as error:
+            log_event('update', 'operation-start-failed', error)
+            self._applied(None, error)
+            return
+        self._render()
 
     def check(self):
-        if not self._busy:self._start('check',lambda:self.service.check(cancel=self._cancel_event))
+        self._start('check',lambda:self.service.check(cancel=self._cancel_event))
 
     def download(self):
-        if self._busy:return
+        if getattr(self, '_closed', True) or self._busy:return
         if self._offer is None:self.check();return
         self._start('download',lambda:self.service.download(self._offer,cancel=self._cancel_event,progress=self._set_progress,feedback=self._set_feedback))
 
     def install(self):
-        if self._busy:return
+        if getattr(self, '_closed', True) or self._busy:return
         if self._verified is None or self._offer is None:self._status='download';self._render();return
-        self.session.openWithCallback(self._confirmed,MessageBox,message('confirm')+'\n'+self._offer['manifest']['version'],type=MessageBox.TYPE_YESNO,default=False)
+        try:
+            self.session.openWithCallback(self._confirmed,MessageBox,message('confirm')+'\n'+self._offer['manifest']['version'],type=MessageBox.TYPE_YESNO,default=False)
+        except Exception as error:
+            restore_parent_after_open_failure(self, MessageBox)
+            self._error_stage = 'install'
+            self._error(error)
+            self._render()
 
     def _confirmed(self,confirmed):
-        if confirmed is not True or self._closed or self._busy:return
+        if confirmed is not True or getattr(self, '_closed', True) or self._busy:return
         reason=receiver_activity(self.session)
         if reason:
             self._error_stage='install';self._error(UpdateError('busy',reason));self._render();return
@@ -139,9 +179,12 @@ class GTSoftwareUpdateScreen(Screen):
     def _activity_busy(self):
         # Installation workers ask the GUI timer to read native navigation.
         # No Enigma C++/GUI object is accessed from the package-manager thread.
+        lock = getattr(self, '_activity_lock', None)
+        if lock is None:
+            return 'activity'
         request=dict(event=threading.Event(),busy='activity')
-        with self._activity_lock:
-            if self._closed:return 'activity'
+        with lock:
+            if getattr(self, '_closed', True):return 'activity'
             self._activity_request=request
         if not request['event'].wait(5):return 'activity'
         return request['busy']
@@ -151,21 +194,25 @@ class GTSoftwareUpdateScreen(Screen):
 
     def _set_feedback(self,phase,done=0,total=0):
         # Worker callbacks publish data only; native widgets stay on GUI timers.
-        with self._progress_lock:self._phase=phase;self._progress=(done,total)
+        lock = getattr(self, '_progress_lock', None)
+        if lock is not None:
+            with lock:
+                if not getattr(self, '_closed', True):
+                    self._phase, self._progress = phase, (done, total)
 
     def _poll_progress(self):
-        if self._closed:return
+        if getattr(self, '_closed', True):return
         with self._activity_lock:
             request,self._activity_request=self._activity_request,None
         if request is not None:
             try:request['busy']=receiver_activity(self.session)
             finally:request['event'].set()
         self._pulse=(self._pulse+1)%30;self._render()
-        if self._busy:self._progress_timer.start(200,True)
+        if self._busy:start_timer(self._progress_timer, 200)
 
     def _applied(self,value,error):
-        if self._closed:return
-        kind,self._busy=self._busy,'';self._progress_timer.stop()
+        if getattr(self, '_closed', True):return
+        kind,self._busy=self._busy,'';stop_timer(self._progress_timer)
         self._error_stage=kind
         if error is not None:
             self._error(error)
@@ -190,23 +237,28 @@ class GTSoftwareUpdateScreen(Screen):
             stage=getattr(error,'stage','') or self._error_stage
             heading=_(STAGE_TEXTS.get(stage,LABELS['title']))
             self._error_pending=heading+'\n\n'+self._detail;self._error_attempts=0
-            self._error_timer.start(100,True)
+            start_timer(self._error_timer, 100)
 
     def _show_error(self):
-        self._error_timer.stop()
-        if self._closed or not self._error_pending:return
+        if getattr(self, '_closed', True) or not self._error_pending:return
+        stop_timer(self._error_timer)
         if (self._busy or not getattr(self,'execing',False)
                 or not getattr(self.session,'in_exec',True)
                 or getattr(self.session,'current_dialog',None) is not self):
             self._error_attempts+=1
-            if self._error_attempts<50:self._error_timer.start(100,True)
+            if self._error_attempts<50:start_timer(self._error_timer, 100)
             return
+        pending, self._error_pending = self._error_pending, ''
         try:
-            self.session.open(MessageBox,self._error_pending,type=MessageBox.TYPE_ERROR)
-            self._error_pending=''
-        except RuntimeError:
-            self._error_attempts+=1
-            if self._error_attempts<50:self._error_timer.start(100,True)
+            self.session.open(MessageBox, pending, type=MessageBox.TYPE_ERROR)
+        except Exception as error:
+            restored = restore_parent_after_open_failure(self, MessageBox)
+            log_event('update', 'error-dialog-open-failed', error)
+            if not restored and isinstance(error, RuntimeError):
+                self._error_pending = pending
+                self._error_attempts += 1
+                if self._error_attempts < 50:
+                    start_timer(self._error_timer, 100)
 
     def up(self):
         if not self._busy:self._selected=(self._selected-1)%2;self._render()
@@ -233,60 +285,81 @@ class GTSoftwareUpdateScreen(Screen):
     def menu(self):
         if not self._busy:self._ask_restart()
     def _ask_restart(self):
+        if getattr(self, '_closed', True):return
         try:pending=getattr(self,'_installed',False) or effective_version(self.service.state.read())!=PLUGIN_VERSION
         except UpdateError:pending=getattr(self,'_installed',False)
         if not pending:return
         self._restart_pending=True;self._restart_attempts=0
-        self._restart_timer.start(200,True)
+        start_timer(self._restart_timer, 200)
 
     def _resumed(self):
-        if not self._closed and not self._busy:self._read_display_state()
-        if getattr(self,'_error_pending','') and not self._closed:self._error_timer.start(100,True)
-        if self._restart_pending and not self._closed and not self._restart_open:
-            self._restart_attempts=0;self._restart_timer.start(200,True)
+        if getattr(self, '_closed', True):return
+        if not self._busy:self._read_display_state()
+        if getattr(self, '_error_pending', ''):start_timer(self._error_timer, 100)
+        if self._restart_pending and not self._restart_open:
+            self._restart_attempts=0;start_timer(self._restart_timer, 200)
 
     def _restart_ready(self):
-        self._restart_timer.stop()
-        if self._closed or not self._restart_pending or self._restart_open:return
+        if getattr(self, '_closed', True) or not self._restart_pending or self._restart_open:return
+        stop_timer(self._restart_timer)
         self._restart_attempts+=1
         ready=(getattr(self,'execing',False) and getattr(self.session,'in_exec',True)
                and getattr(self.session,'current_dialog',None) is self and not self._busy)
         if not ready:
-            if self._restart_attempts<60:self._restart_timer.start(200,True)
+            if self._restart_attempts<60:start_timer(self._restart_timer, 200)
             return
         if receiver_busy(self.session):
             self._status='busy';self._render()
-            if self._restart_attempts<60:self._restart_timer.start(200,True)
+            if self._restart_attempts<60:start_timer(self._restart_timer, 200)
             return
+        child_type = MessageBox
+        self._restart_open = True
         try:
             if self._restart_confirmed:
                 from Screens.Standby import TryQuitMainloop
+                child_type = TryQuitMainloop
                 self.session.open(TryQuitMainloop,3);self._restart_pending=False
+                self._restart_open = False
             else:
-                self._restart_open=True
                 self.session.openWithCallback(self._restart,MessageBox,message('restart')+'?',type=MessageBox.TYPE_YESNO,default=False)
-        except RuntimeError as error:
-            self._restart_open=False
-            from .diagnostics import log_event
-            log_event('update','Interface restart dialog deferred',error)
-            if self._restart_attempts<60:self._restart_timer.start(200,True)
+        except Exception as error:
+            restored = restore_parent_after_open_failure(self, child_type)
+            self._restart_open = False
+            log_event('update', 'restart-dialog-open-failed', error)
+            if restored or not isinstance(error, RuntimeError):
+                self._restart_pending = self._restart_confirmed = False
+            elif self._restart_attempts < 60:
+                start_timer(self._restart_timer, 200)
 
     def _restart(self,answer):
+        if getattr(self, '_closed', True):return
         self._restart_open=False
         if answer is not True:self._restart_pending=False;self._restart_confirmed=False;return
         self._restart_confirmed=True;self._restart_attempts=0
-        if not self._closed:self._restart_timer.start(200,True)
+        start_timer(self._restart_timer, 200)
     def back(self):
-        if self._busy=='install':return
+        if getattr(self, '_closed', True) or self._busy == 'install':return
+        self._stop()
         self.close()
     def _stop(self):
-        self._closed=True;self._cancel_event.set();self._reader.close();self._progress_timer.stop();self._restart_timer.stop();self._error_timer.stop()
+        if getattr(self, '_closed', True):
+            return
+        with self._progress_lock:
+            self._closed = True
+        self._cancel_event.set()
+        reader, self._reader = self._reader, None
+        stop_timer(self._progress_timer)
+        stop_timer(self._restart_timer)
+        stop_timer(self._error_timer)
+        self._progress_timer = self._restart_timer = self._error_timer = None
         self._timer_connections.clear()
         self._error_pending=''
         self._restart_pending=False
         with self._activity_lock:
             request,self._activity_request=self._activity_request,None
             if request is not None:request['busy']='activity';request['event'].set()
+        if reader is not None:
+            reader.close()
 
     def _read_display_state(self):
         try:
@@ -298,7 +371,7 @@ class GTSoftwareUpdateScreen(Screen):
         return self._display_state
 
     def _render(self):
-        if self._closed:return
+        if getattr(self, '_closed', True):return
         text(self,'aux_gt','GT',60);text(self,'aux_brand','IPTV PLAYER PRO',40);text(self,'aux_title',message('title'),46)
         set_visible(self['aux_web_hint'], False)
         state=self._display_state if self._display_state is not None else self._read_display_state()
@@ -338,9 +411,16 @@ class UpdateMonitor:
         self.offer=None;self.open_requested=None;self.prompt_open=False;self.offered=''
         self._request_entry=False;self._retry_entry=False;self._notify_attempts=0
         self._timer_connections=[]
-        self.timer=eTimer();self._connect_timer(self.timer,self._check)
-        self.notice_timer=eTimer();self._connect_timer(self.notice_timer,self._notify)
-        self.reader=SourceLoader(eTimer(),connect,self._applied)
+        self.timer = self.notice_timer = self.reader = None
+        try:
+            self.timer = eTimer()
+            self._connect_timer(self.timer, self._check)
+            self.notice_timer = eTimer()
+            self._connect_timer(self.notice_timer, self._notify)
+            self.reader = SourceLoader(eTimer(), connect, self._applied)
+        except NATIVE_TIMER_ERRORS:
+            self.close()
+            raise
 
     def _connect_timer(self,timer,callback):
         connection=connect(timer,callback)
@@ -348,9 +428,9 @@ class UpdateMonitor:
 
     def shown(self):
         if self.closed:return
-        self._notify_attempts=0
+        if not self.prompt_open:
+            self._notify_attempts = 0
         if not self.started:
-            self.started=True
             # SourceLoader starts only a worker here. TLS and network access
             # never run on the GUI thread, and there is no artificial delay.
             self._request(on_entry=True)
@@ -362,8 +442,15 @@ class UpdateMonitor:
     def _request(self,on_entry=False):
         if self.closed or self.checking:return
         self.checking=True;self._request_entry=on_entry
-        self.reader.request(lambda:self.service.check(automatic=True,cancel=self.cancel,on_entry=on_entry))
-        self.timer.start(6*60*60*1000,True)
+        try:
+            self.reader.request(lambda:self.service.check(automatic=True,cancel=self.cancel,on_entry=on_entry))
+        except NATIVE_TIMER_ERRORS as error:
+            self.checking = False
+            self._retry_entry = on_entry
+            log_event("update", "notice-check-start-failed", error)
+        else:
+            self.started = True
+        start_timer(self.timer, 6*60*60*1000)
 
     def _applied(self,offer,error):
         if self.closed:return
@@ -371,14 +458,25 @@ class UpdateMonitor:
         if error is not None:
             if getattr(error,'code','')=='busy':
                 self._retry_entry=self._request_entry
-                self.timer.start(250,True)
+                start_timer(self.timer, 250)
             return
         self._retry_entry=False;self.offer=offer
         self._notify()
 
     def _retry_notice(self):
         if not self.closed and self._notify_attempts<50:
-            self._notify_attempts+=1;self.notice_timer.start(100,True)
+            self._notify_attempts += 1
+            start_timer(self.notice_timer, 100)
+
+    def _notice_open_failed(self, screen, child_type, error):
+        # Restoring the parent can synchronously run its onShown callbacks.
+        restored = restore_parent_after_open_failure(screen, child_type)
+        self.prompt_open = False
+        log_event('update', 'notice-dialog-open-failed', error)
+        if restored or not isinstance(error, RuntimeError):
+            self.offer = self.open_requested = None
+        else:
+            self._retry_notice()
 
     def _notify(self):
         if self.closed or self.prompt_open or (not self.offer and self.open_requested is None):return
@@ -388,14 +486,23 @@ class UpdateMonitor:
             if self.open_requested is not None:self._retry_notice()
             return  # A child dialog returns through a menu's onShown hook.
         screen=active.screen
-        if (getattr(screen,'_child_screen_open',False) is True or
-                getattr(screen,'_dashboard_child_open',False) is True):return
+        if (
+            getattr(screen, '_account_preview_closed', False)
+            or getattr(screen, '_dashboard_closed', False)
+            or getattr(screen, '_child_screen_open', False)
+            or getattr(screen, '_dashboard_child_open', False)
+        ):
+            return
         if not getattr(screen,'execing',True) or not getattr(self.session,'in_exec',True):
             self._retry_notice();return
         if self.open_requested is not None:
             if self.open_requested is not active:return
+            self.prompt_open = True
             try:self.session.open(GTSoftwareUpdateScreen)
-            except Exception:self._retry_notice();return
+            except Exception as error:
+                self._notice_open_failed(screen, GTSoftwareUpdateScreen, error)
+                return
+            self.prompt_open = False
             self.open_requested=None;return
         try:
             state=self.service.state.read();version=self.offer['manifest']['version']
@@ -403,8 +510,9 @@ class UpdateMonitor:
                     version_tuple(version)<=version_tuple(effective_version(state))):return
             self.prompt_open=True
             try:self.session.openWithCallback(active._reply,MessageBox,message('notice')+'\n'+version,type=MessageBox.TYPE_YESNO,default=False)
-            except Exception:
-                self.prompt_open=False;self._retry_notice();return
+            except Exception as error:
+                self._notice_open_failed(screen, MessageBox, error)
+                return
             self.offered=version
             self.service.state.write(skipped=version)
         except Exception:self.prompt_open=False
@@ -413,18 +521,34 @@ class UpdateMonitor:
         if notice in self.notices:self.notices.remove(notice)
         if self.open_requested is notice:self.open_requested=None
         if not self.notices:
-            self.closed=True;self.cancel.set();self.timer.stop();self.notice_timer.stop();self.reader.close()
-            self._timer_connections.clear()
-            self.offer=None
-            if getattr(self.session,'_gtiptv_update_monitor',None) is self:
-                self.session._gtiptv_update_monitor=None
+            self.close()
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        self.cancel.set()
+        self.checking = self.prompt_open = False
+        self.offer = self.open_requested = None
+        timer, self.timer = self.timer, None
+        notice_timer, self.notice_timer = self.notice_timer, None
+        reader, self.reader = self.reader, None
+        stop_timer(timer)
+        stop_timer(notice_timer)
+        self._timer_connections.clear()
+        if getattr(self.session, '_gtiptv_update_monitor', None) is self:
+            self.session._gtiptv_update_monitor = None
+        if reader is not None:
+            reader.close()
 
 
 class UpdateNotice:
     def __init__(self,screen,monitor):
         self.screen=screen;self.monitor=monitor;self.closed=False
         monitor.notices.append(self)
-        screen.onShown.append(self._shown);screen.onClose.append(self._stop)
+        screen.onShown.append(self._shown)
+        # Detach before optional artwork and native widget cleanup.
+        screen.onClose.insert(0, self._stop)
 
     def _shown(self):
         if not self.closed:self.monitor.shown()
@@ -435,16 +559,25 @@ class UpdateNotice:
         if answer is True:
             self.monitor.open_requested=self
             self.monitor._notify_attempts=0
-            self.monitor.notice_timer.start(1,True)
+            if not start_timer(self.monitor.notice_timer, 1):
+                self.monitor._notify()
 
     def _stop(self):
-        if not self.closed:
-            self.closed=True;self.monitor.detach(self);self.screen=None
+        if self.closed:
+            return
+        self.closed = True
+        self.screen = None
+        monitor, self.monitor = self.monitor, None
+        monitor.detach(self)
 
 def attach_update_notice(screen,entry=False):
     # Constructors perform no network request or SSL-context initialization.
     monitor=getattr(screen.session,'_gtiptv_update_monitor',None)
     if entry or not isinstance(monitor,UpdateMonitor) or monitor.closed:
-        monitor=UpdateMonitor(screen.session)
+        try:
+            monitor = UpdateMonitor(screen.session)
+        except NATIVE_TIMER_ERRORS as error:
+            log_event("update", "notice-timer-setup-failed", error)
+            return
         screen.session._gtiptv_update_monitor=monitor
     screen._update_notice=UpdateNotice(screen,monitor)

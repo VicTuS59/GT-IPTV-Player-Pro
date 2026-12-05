@@ -16,6 +16,7 @@ sys.modules[diagnostics.__name__]=diagnostics
 enigma=types.ModuleType('enigma');enigma.iServiceInformation=object();sys.modules.setdefault('enigma',enigma)
 support=importlib.import_module(PACKAGE+'.vod_seek')
 progress=importlib.import_module(PACKAGE+'.vod_seek_progress')
+stop_timer=importlib.import_module(PACKAGE+'.source_loader').stop_timer
 root=ast.parse((P/'browser_player.py').read_bytes())
 original=next(n for n in root.body if isinstance(n,ast.ClassDef) and n.name=='GTExternalPlayerScreen')
 NAMES={'_raw_seek_interface','_seek_interface','_seek_seconds','_seek_seconds_precise','_seek_position',
@@ -25,7 +26,7 @@ NAMES={'_raw_seek_interface','_seek_interface','_seek_seconds','_seek_seconds_pr
        'seek_forward','seek_backward','_seek_keys_active','_take_seek_key','_finish_seek_key',
        'seek_right_or_info','seek_left_or_info','_clear_direction_hold','_direction_press',
        '_direction_release','_direction_hold_timeout','_direction_long',
-       '_preview_seek_key','_handle_seek_key','_is_live_item','_playing_reference_identity','_reference_identity',
+       '_preview_seek_key','_arm_seek_key_timer','_handle_seek_key','_is_live_item','_playing_reference_identity','_reference_identity',
        '_handle_player_key','_bind_player_key_handler','_seek_alias_directions',
        '_unbind_player_key_handler','_prime_player_key',
        '_pause_interface','pause_playback','resume_playback','_resume_bookmark_position_ready'}
@@ -35,6 +36,7 @@ namespace=dict(VodSeekSupport=support.VodSeekSupport,SeekKeyHold=support.SeekKey
     youtube_duration_seconds=lambda item:getattr(item, 'youtube_duration', 0),
     serviceapp_uses_async_seek=lambda kind:kind in (5001,5002),
     reference_service_type=lambda ref,*args:ref.type,_debug=lambda *args:None,log_event=lambda *args:None,
+    stop_timer=stop_timer,
     DIRECTION_HOLD_MS=650,SEEK_VERIFY_DELAY_MS=650,SEEK_VERIFY_MAX_CHECKS=2,SEEK_ASYNC_VERIFY_TIMEOUT_SECONDS=12)
 node=ast.ClassDef(name='ActualSeekPlayer',bases=[ast.Name(id=base,ctx=ast.Load()) for base in ('VodSeekSupport','dict')],keywords=[],body=methods,decorator_list=[])
 exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),'shipped-seek-methods','exec'),namespace)
@@ -193,6 +195,19 @@ def bind_remote(screen, bindings=None, keymap_api='components', key_ids=REMOTE_K
 
 
 class RemoteSeekTests(unittest.TestCase):
+    def test_failed_key_timer_discards_hold_and_the_next_press_can_seek(self):
+        screen,decoder,_,_=fixture()
+        remote=bind_remote(screen)
+        key=REMOTE_KEYS['KEY_FASTFORWARD']
+        with patch.object(screen._seek_key_timer,'start',side_effect=RuntimeError('native arm failed')):
+            self.assertEqual(remote.send(key,0),1)
+            self.assertIsNone(screen._seek_key_hold)
+            remote.send(key,1)
+            self.assertFalse(decoder.commands)
+        remote.send(key,0)
+        remote.send(key,1)
+        self.assertEqual(decoder.commands,[('absolute',101)])
+
     def test_short_seek_is_one_second_each_way(self):
         sources = (('movie', False), ('series', False), ('movie', True), ('catchup', False))
         keys = (('KEY_FASTFORWARD', 1), ('KEY_REWIND', -1))
@@ -380,6 +395,26 @@ class DirectionKeyTests(unittest.TestCase):
                 self.assertEqual(decoder.commands, [])
                 self.assertFalse(screen._seek_key_timer.active)
 
+    def test_late_direction_timer_is_ignored_after_exit_on_native_teardown_variants(self):
+        for clear_attributes in (True, False):
+            with self.subTest(clear_attributes=clear_attributes):
+                screen, decoder, _, _ = fixture()
+                remote = bind_remote(screen)
+                show_minutes = screen.open_minute_seek = Mock()
+                remote.send(REMOTE_KEYS['KEY_RIGHT'], 0)
+                late_callback = screen._direction_hold_timeout
+                screen._clear_direction_hold()
+                screen._closed = True
+                late_callback()
+                if clear_attributes:
+                    screen.__dict__.clear()
+                else:
+                    for attribute in vars(screen):
+                        setattr(screen, attribute, None)
+                late_callback()
+                show_minutes.assert_not_called()
+                self.assertEqual(decoder.commands, [])
+
     def test_arrows_and_seek_buttons_keep_separate_steps_in_manual_seekbar(self):
         screen, decoder, _, _ = fixture()
         remote = bind_remote(screen)
@@ -535,6 +570,36 @@ class FlowTests(unittest.TestCase):
         s,d,n,c=fixture();s._seek_immediately(60);d.position=160;d.pts=100;tick(s,c)
         for step in range(2):d.pts+=60000;tick(s,c)
         self.assertIsNone(s._pending_seek_verification)
+    def test_mhub_5002_accepts_continuous_target_progress_with_static_video_pts(self):
+        s,d,n,c=fixture()
+        s.client=types.SimpleNamespace(source_type='mhub')
+        s._seek_immediately(60)
+        d.position,d.pts=160,9000000
+        tick(s,c)
+        for value in (161,162,163):
+            d.position=value
+            tick(s,c,1)
+        self.assertIsNone(s._pending_seek_verification)
+        self.assertEqual(n.stops,0)
+    def test_mhub_ignored_seek_with_a_moving_playback_clock_does_not_restart(self):
+        s,d,n,c=fixture()
+        s.client=types.SimpleNamespace(source_type='mhub')
+        s._seek_immediately(120)
+        d.pts=9000000
+        for value in range(101,114):
+            d.position=value
+            tick(s,c,1)
+        self.assertIsNone(s._pending_seek_verification)
+        self.assertEqual(n.stops,0)
+    def test_mhub_seek_uses_group_reference_on_images_without_direct_getter(self):
+        s,d,n,c=fixture()
+        s.client=types.SimpleNamespace(source_type='mhub')
+        n.getCurrentlyPlayingServiceOrGroup=n.getCurrentlyPlayingServiceReference
+        n.getCurrentlyPlayingServiceReference=None
+        s._seek_immediately(60)
+        complete(s,d,c)
+        self.assertIsNone(s._pending_seek_verification)
+        self.assertEqual(n.stops,0)
     def test_transient_stall_recovers_with_one_unpause(self):
         s,d,n,c=fixture();s._seek_immediately(60);wait(s,c,12.1)
         self.assertEqual(d.resumes,1);self.assertEqual(n.stops,0)

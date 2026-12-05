@@ -6,6 +6,37 @@ from .diagnostics import log_event
 from .vod_seek_progress import (SeekProgress, RESUME_SECONDS, ACQUIRE_SECONDS,
                                 OVERALL_SECONDS, POLL_MS, RELEASE_MS)
 
+CLASSIC_SEEK_KEYS = {
+    '1': (13, -1), '3': (13, 1),
+    '4': (46, -1), '6': (46, 1),
+    '7': (79, -1), '9': (79, 1),
+}
+CLASSIC_SEEK_DEFAULTS = {13: 15, 46: 60, 79: 300}
+
+
+def _classic_skip_seconds(pair):
+    """Read symmetrical skip settings from recent and legacy image builds."""
+    try:
+        from Components.config import config
+        seek = config.seek
+    except (ImportError, AttributeError, RuntimeError):
+        return CLASSIC_SEEK_DEFAULTS[pair]
+
+    for field in ('defined', 'selfdefined_{}'.format(pair)):
+        try:
+            element = getattr(seek, field)
+            if field == 'defined':
+                element = element[pair]
+            value = element.value
+            if isinstance(value, (int, str)) and not isinstance(value, bool):
+                seconds = int(value)
+                if seconds >= 0:
+                    return seconds
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError,
+                OverflowError, RuntimeError):
+            continue
+    return CLASSIC_SEEK_DEFAULTS[pair]
+
 
 class SeekKeyHold:
     # Some images allow a five-second delay before remote repeats start.
@@ -45,8 +76,25 @@ class VodSeekSupport:
         return (getattr(item, 'content_type', '') in ('movie', 'series') and
                 not bool(getattr(item, 'youtube_native', False)))
 
+    def _classic_number_seek_enabled(self):
+        return getattr(self, '_classic_number_seek', False) and self._vod_seek_enabled()
+
+    def _classic_number_jump(self, digit, flag=0):
+        if (flag == 0 and getattr(self, '_closed', True) is False
+                and self._classic_number_seek_enabled() and self._seek_keys_active()):
+            self._take_seek_key()
+            self._subtitle_sync_keys.cancel()
+            pair, direction = CLASSIC_SEEK_KEYS[digit]
+            seconds = _classic_skip_seconds(pair) * direction
+            if seconds:
+                if self._seeking:
+                    self._begin_or_adjust_seek(seconds)
+                else:
+                    self._seek_immediately(seconds)
+        return 1
+
     def _vod_seek_context(self, state):
-        return (not self._closed and self._started and self._vod_seek_enabled() and
+        return (getattr(self, '_closed', True) is False and self._started and self._vod_seek_enabled() and
                 self._generation == state.get('generation') and
                 self.reference is state.get('reference') and self.current_item is state.get('item') and
                 getattr(self, '_web_suspended', None) is None and
@@ -64,12 +112,16 @@ class VodSeekSupport:
                         ('_subtitle_menu_open', '_audio_menu_open', '_media_menu_open', '_minute_seek_open')))
 
     def _vod_seek_owned(self, state, released=False):
-        getter = getattr(getattr(self.session, 'nav', None), 'getCurrentlyPlayingServiceReference', None)
-        if not callable(getter):
-            return False
-        try:
-            current = getter()
-        except Exception:
+        navigation = getattr(self.session, 'nav', None)
+        for name in ('getCurrentlyPlayingServiceReference', 'getCurrentlyPlayingServiceOrGroup'):
+            getter = getattr(navigation, name, None)
+            if callable(getter):
+                try:
+                    current = getter()
+                    break
+                except (AttributeError, RuntimeError, TypeError, OSError):
+                    continue
+        else:
             return False
         if current is None:
             return bool(released)
@@ -80,7 +132,9 @@ class VodSeekSupport:
 
     def _arm_vod_seek(self, state):
         now = time.monotonic()
-        state.update(guard=SeekProgress(state['origin'], state['target'], now), generation=self._generation,
+        mhub = getattr(getattr(self, 'client', None), 'source_type', '') == 'mhub'
+        guard = SeekProgress(state['origin'], state['target'], now, allow_position_progress=mhub)
+        state.update(guard=guard, generation=self._generation,
                      reference=self.reference, item=self.current_item, phase='check', queued_target=None,
                      nudge_used=False, replay_used=False, overall_deadline=now + OVERALL_SECONDS,
                      length=self._seek_position()[1], hold_at=now)

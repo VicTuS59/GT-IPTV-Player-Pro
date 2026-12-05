@@ -9,13 +9,18 @@ import platform
 import threading
 from .utility_pages import _text as utility_text
 from .auxiliary_presentation import skin_after as aux_skin_after, refresh_after as aux_refresh_after, setup as setup_aux
-from .ui_update import set_visible
+from .ui_update import (
+    restore_parent_after_open_failure as _restore_parent_after_open_failure, set_visible,
+)
 from .typography import set_text_if_changed
 from .search_file_presentation import skin_after as search_file_skin_after, refresh_after as search_file_refresh_after, setup as setup_search_file
 from .broadcast_presentation import skin_after as broadcast_skin_after, refresh_after as broadcast_refresh_after, setup as setup_broadcast
 from .seven_presentation import skin_after as seven_skin_after, refresh_after as seven_refresh_after, setup as setup_seven
 from .utility_pages import skin_after, refresh_after, setup as setup_utility_pages
-from .source_loader import SourceLoader, connect_timer as _connect_timer
+from .source_loader import (
+    MANAGE_SOURCES_REQUESTED, NATIVE_TIMER_ERRORS, SourceLoader,
+    connect_timer as _connect_timer, start_timer, stop_timer,
+)
 import textwrap
 import time
 
@@ -211,6 +216,44 @@ def _cancel_ui_job(token):
             token.cancel()
         except Exception:
             pass
+
+
+def _optional_ui_timer(callback):
+    timer = None
+    try:
+        timer = eTimer()
+        return timer, _connect_timer(timer, callback)
+    except NATIVE_TIMER_ERRORS:
+        stop_timer(timer)
+        return None, None
+
+
+def _request_source_reload(screen, load):
+    try:
+        reader = getattr(screen, "_sources_reader", None)
+        if reader is None:
+            reader = SourceLoader(eTimer(), _connect_timer, screen._apply_accounts_reload)
+            screen.onClose.append(reader.close)
+            screen._sources_reader = reader
+        reader.request(load)
+    except NATIVE_TIMER_ERRORS as error:
+        screen._apply_accounts_reload(None, error)
+        return False
+    return True
+
+
+SOURCE_LIST_READ_ERROR = N_("Could not open the content list.")
+
+
+def _show_source_reload_error(screen, error):
+    log_event("sources", "source-list-read-failed", error)
+    previous = screen.load_result
+    screen.load_result = PlaylistLoadResult(
+        getattr(previous, "accounts", None),
+        getattr(previous, "sources", None),
+        SOURCE_LIST_READ_ERROR,
+    )
+    screen._refresh()
 
 
 def _is_modal_open_error(error):
@@ -3651,6 +3694,7 @@ class GTPlayerSettingsScreen(SettingsPresentation, Screen):
         N_("Backup"),
         N_("Restore backup"),
         N_("Software update"),
+        N_("Classic number key skipping"),
     )
 
     def __init__(
@@ -3803,18 +3847,12 @@ class GTPlayerSettingsScreen(SettingsPresentation, Screen):
         )
 
     def _field_name(self, index):
-        return (
-            "live_service_type",
-            "movie_service_type",
-            "series_service_type",
-            "metadata_enabled",
-            "tmdb_api_key",
-        )[index]
+        return DEFAULT_SETTINGS_ORDER[index]
 
     def _options(self, index):
         if index in (0, 1, 2):
             return list(self._service_types)
-        if index == 3:
+        if index in (3, 17):
             return [False, True]
         return []
 
@@ -3837,7 +3875,7 @@ class GTPlayerSettingsScreen(SettingsPresentation, Screen):
         value = getattr(self.settings, self._field_name(index))
         if index in (0, 1, 2):
             return service_type_label(value)
-        if index == 3:
+        if index in (3, 17):
             return _("On") if value else _("Off")
         if index == 4:
             return (
@@ -4000,7 +4038,12 @@ class GTPlayerSettingsScreen(SettingsPresentation, Screen):
     def activate_selected(self):
         if self.selected_index == 16:
             from .update_ui import GTSoftwareUpdateScreen
-            self.session.open(GTSoftwareUpdateScreen)
+            try:
+                self.session.open(GTSoftwareUpdateScreen)
+            except Exception as error:
+                _restore_parent_after_open_failure(self, GTSoftwareUpdateScreen)
+                log_event('update', 'settings-updater-open-failed', error)
+                set_text_if_changed(self['message'], _('Update failed'))
         elif self.selected_index == 5:
             self.open_dvb_epg()
         elif self.selected_index == 6:
@@ -4603,7 +4646,6 @@ class _DirectAccountConnection(object):
         self._result = None
         self._result_ready = False
         self._job = None
-        self._timer = eTimer()
         # The timer must not keep a discarded connection attempt alive.
         from weakref import WeakMethod
 
@@ -4614,7 +4656,7 @@ class _DirectAccountConnection(object):
             if callback is not None:
                 callback()
 
-        self._timer_connection = _connect_timer(self._timer, poll)
+        self._timer, self._timer_connection = _optional_ui_timer(poll)
 
     @property
     def active(self):
@@ -4630,15 +4672,23 @@ class _DirectAccountConnection(object):
         if self.on_started is not None:
             self.on_started(self.account)
         _cancel_ui_job(self._job)
-        job = _UIJobToken(max(UI_NETWORK_JOB_TIMEOUT_SECONDS, (self._check_timeout or 0) + 1))
-        self._job = job
-        worker = threading.Thread(
-            target=lambda: self._run_check(job),
-        )
-        worker.daemon = True
-        worker.start()
-        self._timer.start(150, True)
-        return True
+        try:
+            job = _UIJobToken(max(UI_NETWORK_JOB_TIMEOUT_SECONDS, (self._check_timeout or 0) + 1))
+            self._job = job
+            if start_timer(self._timer, 150):
+                threading.Thread(target=self._run_check, args=(job,), daemon=True).start()
+                return True
+        except (OSError, RuntimeError, MemoryError) as error:
+            log_event("sources", "connection-check-start-failed", error)
+        self._check_failed()
+        return False
+
+    def _check_failed(self):
+        self.stop()
+        if self.on_failure is not None:
+            self.on_failure(self.account, ServerHealth(
+                "ERROR", detail=N_("The health check could not be completed."),
+            ))
 
     def _run_check(self, job=None):
         try:
@@ -4662,25 +4712,16 @@ class _DirectAccountConnection(object):
         self._result_ready = True
 
     def _poll_result(self):
-        if self._closed:
+        if self._closed or not self._checking:
             return
         if not self._result_ready:
-            if self._job is not None and self._job.expired():
-                self._checking = False
-                _cancel_ui_job(self._job)
-                self._job = None
-                result = ServerHealth(
-                    "ERROR",
-                    detail=N_("The health check could not be completed."),
-                )
-                if self.on_failure is not None:
-                    self.on_failure(self.account, result)
-                return
-            self._timer.start(150, True)
+            if self._job is None or self._job.expired() or not start_timer(self._timer, 150):
+                self._check_failed()
             return
         self._checking = False
         self._job = None
         result = self._result
+        self._result_ready = False
         accepted = ("ONLINE",) if self.automatic else ("ONLINE", "BUSY", "STALE")
         if result.status in accepted:
             if self.on_success is not None:
@@ -4695,12 +4736,15 @@ class _DirectAccountConnection(object):
             return
         if self.on_failure is not None:
             self.on_failure(self.account, result)
+        dns_warning = getattr(result, "dns_warning", "")
+        if dns_warning and not self._closed:
+            try:
+                self.session.open(MessageBox, _(dns_warning), type=MessageBox.TYPE_ERROR)
+            except Exception as error:
+                log_event("m3u", "dns-warning-open-failed", error)
 
     def _open_dashboard(self, result):
-        try:
-            self._timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._timer)
         if hasattr(self.session, "openWithCallback"):
             self.session.openWithCallback(
                 self._dashboard_closed,
@@ -4712,7 +4756,7 @@ class _DirectAccountConnection(object):
             self.session.open(GTDashboardScreen, self.account, result)
 
     def _dashboard_closed(self, *args):
-        if self.on_return is not None:
+        if not self._closed and self.on_return is not None:
             self.on_return(*args)
 
     def stop(self):
@@ -4720,10 +4764,7 @@ class _DirectAccountConnection(object):
         self._checking = False
         _cancel_ui_job(self._job)
         self._job = None
-        try:
-            self._timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._timer)
 
 
 class GTAccountBatchTestScreen(Screen):
@@ -4768,8 +4809,7 @@ class GTAccountBatchTestScreen(Screen):
         self._events = []
         self._cancel_event = threading.Event()
         self._close_after_delete_cancel = False
-        self._timer = eTimer()
-        self._timer_connection = _connect_timer(self._timer, self._poll_events)
+        self._timer, self._timer_connection = _optional_ui_timer(self._poll_events)
         unused_width, unused_height, px = _scale()
         del unused_width, unused_height
         self._progress_width = max(1, px(1030))
@@ -4841,6 +4881,12 @@ class GTAccountBatchTestScreen(Screen):
         if getattr(self, "_closed", True) is not False or self._started:
             return False
         self._started = True
+        if not start_timer(self._timer, ACCOUNT_BATCH_QUERY_POLL_MS):
+            stop_timer(self._timer)
+            self._start_error = _("The health check could not be completed.")
+            self._state = "start_failed"
+            set_text_if_changed(self["subtitle"], self._start_error)
+            return False
         try:
             worker = threading.Thread(
                 target=self._run_tests,
@@ -4855,8 +4901,6 @@ class GTAccountBatchTestScreen(Screen):
             else:
                 self._start_error = _("Could not start a thread for the account test.")
             log_event("account_batch", "stage=test-start-failed detail={}".format(error), error)
-        # Finish creating the dialog before the timer returns the error to the list.
-        self._timer.start(ACCOUNT_BATCH_QUERY_POLL_MS, True)
         return not self._start_error
 
     @staticmethod
@@ -4893,7 +4937,6 @@ class GTAccountBatchTestScreen(Screen):
         if self._start_error:
             self._close_result()
             return
-        terminal = False
         for event in self._drain_events():
             kind = event[0]
             if kind == "started":
@@ -4912,17 +4955,21 @@ class GTAccountBatchTestScreen(Screen):
                 self._current_pending = False
                 self._refresh_testing()
             elif kind == "complete":
-                terminal = True
                 self._finish_testing()
+                return
             elif kind == "delete_done":
-                terminal = True
                 self._finish_delete(event[1], event[2])
+                return
         if (
-            not terminal
-            and not self._closed
+            not self._closed
             and self._state in ("testing", "deleting")
+            and not start_timer(self._timer, ACCOUNT_BATCH_QUERY_POLL_MS)
         ):
-            self._timer.start(ACCOUNT_BATCH_QUERY_POLL_MS, True)
+            self._start_error = (
+                _("Request cancelled") if self._state == "deleting"
+                else _("The health check could not be completed.")
+            )
+            self._close_result(cancelled=True)
 
     def _render_entries(self, entries):
         batch = getattr(self, '_seven_kind', None) == 'batch'
@@ -5111,20 +5158,23 @@ class GTAccountBatchTestScreen(Screen):
         set_text_if_changed(self["review_page"], "")
         set_text_if_changed(self["current_account"], "")
         set_remote_footer(self, ACCOUNT_BATCH_RUNNING_FOOTER_ITEMS)
-        worker = threading.Thread(
-            target=self._run_delete,
-            args=(tuple(self._inactive_accounts), self.batch_deleter,
-                  self._batch_deleter_supports_limits, self._cancel_event,
-                  self._event_lock, self._events),
-        )
-        worker.daemon = True
+        if not start_timer(self._timer, ACCOUNT_BATCH_QUERY_POLL_MS):
+            stop_timer(self._timer)
+            self._finish_delete(0, _("Request cancelled"))
+            return
         try:
+            worker = threading.Thread(
+                target=self._run_delete,
+                args=(tuple(self._inactive_accounts), self.batch_deleter,
+                      self._batch_deleter_supports_limits, self._cancel_event,
+                      self._event_lock, self._events),
+                daemon=True,
+            )
             worker.start()
-        except (OSError, RuntimeError) as error:
+        except (OSError, RuntimeError, MemoryError) as error:
+            stop_timer(self._timer)
             log_event("account_batch", "stage=worker-start-failed", error)
             self._finish_delete(0, str(error))
-            return
-        self._timer.start(ACCOUNT_BATCH_QUERY_POLL_MS, True)
 
     @staticmethod
     def _run_delete(accounts, batch_deleter, supports_limits, cancel_event,
@@ -5167,7 +5217,10 @@ class GTAccountBatchTestScreen(Screen):
 
     def _result_payload(self, deleted=0, cancelled=False):
         if self._start_error:
-            return {"start_error": self._start_error}
+            payload = {"start_error": self._start_error}
+            if self._state == "deleting":
+                payload["reload_accounts"] = True
+            return payload
         errors, inactive = self._review_counts()
         return {
             "results": dict(self._results),
@@ -5190,7 +5243,12 @@ class GTAccountBatchTestScreen(Screen):
             self._close_result()
 
     def continue_or_keep(self):
-        self.keep_inactive()
+        if getattr(self, "_closed", True) is not False:
+            return
+        if self._state == "start_failed":
+            self._close_result()
+        else:
+            self.keep_inactive()
 
     def cancel_or_keep(self):
         if getattr(self, "_closed", True) is not False:
@@ -5210,10 +5268,9 @@ class GTAccountBatchTestScreen(Screen):
             return
         self._closed = True
         self._cancel_event.set()
-        try:
-            self._timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._timer)
+        self._timer_connection = None
+        self._timer = None
 
 
 class GTAccountsScreen(Screen):
@@ -5283,13 +5340,10 @@ class GTAccountsScreen(Screen):
         self._delete_result_ready = False
         self._delete_closed = False
         self._delete_state_lock = threading.Lock()
-        self._automatic_test_timer = eTimer()
-        self._automatic_test_timer_connection = _connect_timer(
-            self._automatic_test_timer,
+        self._automatic_test_timer, self._automatic_test_timer_connection = _optional_ui_timer(
             self._start_automatic_test,
         )
-        self._delete_timer = eTimer()
-        self._delete_timer_connection = _connect_timer(self._delete_timer, self._poll_delete_result)
+        self._delete_timer, self._delete_timer_connection = _optional_ui_timer(self._poll_delete_result)
         self["account_panel_art"] = Pixmap()
         self["accounts_icon"] = Pixmap()
         self["count_badge_art"] = Pixmap()
@@ -5423,22 +5477,18 @@ class GTAccountsScreen(Screen):
         return self.load_result.accounts
 
     def reload_accounts(self, *args):
+        if getattr(self, "_account_screen_closed", True):
+            return False
         self._sources_loading = True
-        reader = getattr(self, "_sources_reader", None)
-        if reader is None:
-            reader = self._sources_reader = SourceLoader(eTimer(), _connect_timer, self._apply_accounts_reload)
-            self.onClose.append(reader.close)
         self._refresh()
-        reader.request(self.account_loader)
+        return _request_source_reload(self, self.account_loader)
 
     def _apply_accounts_reload(self, result, error=None):
         if getattr(self, "_account_screen_closed", True) is not False:
             return
         self._sources_loading = False
         if error is not None:
-            if self.load_result is None:
-                self.load_result = PlaylistLoadResult([], [], str(error))
-            self._refresh()
+            _show_source_reload_error(self, error)
             return
         self.load_result = result
         if self.selected_index >= len(self.accounts):
@@ -5501,20 +5551,30 @@ class GTAccountsScreen(Screen):
         ):
             return False
         self._automatic_test_armed = True
-        self._automatic_test_timer.start(
-            ACCOUNT_BATCH_OPEN_DELAY_MS,
-            True,
-        )
-        return True
+        if start_timer(self._automatic_test_timer, ACCOUNT_BATCH_OPEN_DELAY_MS):
+            return True
+        self._automatic_test_armed = False
+        stop_timer(self._automatic_test_timer)
+        self._show_account_test_error()
+        return False
+
+    def _show_account_test_error(self, error=None):
+        if getattr(self, "_account_screen_closed", True):
+            return
+        if isinstance(error, MemoryError) or getattr(error, "errno", None) == errno.ENOMEM:
+            message = _("Not enough memory to start the account test.")
+        else:
+            message = _("The health check could not be completed.")
+        fit_dynamic_text(self["message"], message, fallback_chars=88)
 
     def _start_automatic_test(self):
-        if getattr(self, "_account_screen_closed", True) is not False:
+        if (
+            getattr(self, "_account_screen_closed", True) is not False
+            or not self._automatic_test_armed
+        ):
             return False
         self._automatic_test_armed = False
-        try:
-            self._automatic_test_timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._automatic_test_timer)
         if (
             self._automatic_test_started
             or self._automatic_test_open
@@ -5526,6 +5586,8 @@ class GTAccountsScreen(Screen):
             return False
         opener = getattr(self.session, "openWithCallback", None)
         if not callable(opener):
+            self._automatic_test_open_attempts = ACCOUNT_BATCH_OPEN_MAX_ATTEMPTS
+            self._show_account_test_error()
             return False
         self._automatic_test_open_attempts += 1
         self._automatic_test_started = True
@@ -5547,21 +5609,28 @@ class GTAccountsScreen(Screen):
                 self.account_checker,
                 self.account_batch_deleter,
             )
-        except RuntimeError as error:
+        except Exception as error:
             self._automatic_test_started = False
             self._automatic_test_open = False
             self._automatic_test_accounts = ()
             self._automatic_test_attempted = previous_attempted
-            if not _is_modal_open_error(error):
-                raise
             # Some Enigma2 images emit onShown immediately before the parent
-            # dialog becomes modal.  Stay on the event loop and retry a small,
-            # bounded number of times instead of crashing the GUI.
-            return self._arm_automatic_test()
+            # dialog becomes modal. Retry only that transient failure.
+            if (
+                isinstance(error, RuntimeError)
+                and _is_modal_open_error(error)
+                and self._automatic_test_open_attempts < ACCOUNT_BATCH_OPEN_MAX_ATTEMPTS
+            ):
+                return self._arm_automatic_test()
+            self._automatic_test_open_attempts = ACCOUNT_BATCH_OPEN_MAX_ATTEMPTS
+            _restore_parent_after_open_failure(self, GTAccountBatchTestScreen)
+            log_event("account_batch", "test-dialog-open-failed", error)
+            self._show_account_test_error(error)
+            return False
         return True
 
     def _automatic_test_closed(self, payload=None):
-        if getattr(self, "_account_screen_closed", True) is not False:
+        if getattr(self, "_account_screen_closed", True) or not self._automatic_test_open:
             return
         self._automatic_test_open = False
         tested = self._automatic_test_accounts
@@ -5571,7 +5640,11 @@ class GTAccountsScreen(Screen):
             return
         start_error = payload.get("start_error")
         if start_error:
-            self._refresh()
+            if payload.get("reload_accounts"):
+                if self.reload_accounts() is False:
+                    return
+            else:
+                self._refresh()
             fit_dynamic_text(self["message"], start_error, fallback_chars=88)
             return
         results = payload.get("results")
@@ -5602,7 +5675,8 @@ class GTAccountsScreen(Screen):
         except (TypeError, ValueError, OverflowError):
             error_count = 0
         if deleted:
-            self.reload_accounts()
+            if self.reload_accounts() is False:
+                return
             ellipsize_dynamic_text(
                 self["message"],
                 _("{} was deleted ({} records).").format(
@@ -5622,6 +5696,11 @@ class GTAccountsScreen(Screen):
         if getattr(self, "_account_screen_closed", True) is not False:
             return
         self._stop_automatic_test_timer()
+        reader = getattr(self, "_sources_reader", None)
+        if reader is not None:
+            reader.close()
+        self._stop_direct_connection()
+        self._stop_delete_job()
         self.close(*result)
 
     def _stop_automatic_test_timer(self):
@@ -5629,10 +5708,9 @@ class GTAccountsScreen(Screen):
             return
         self._account_screen_closed = True
         self._automatic_test_armed = False
-        try:
-            self._automatic_test_timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._automatic_test_timer)
+        self._automatic_test_timer_connection = None
+        self._automatic_test_timer = None
 
     @refresh_after
     def _refresh(self):
@@ -5659,10 +5737,10 @@ class GTAccountsScreen(Screen):
                 count_label, count, source_limit,
                 _("Page"), current_page, page_count,
             ))
+        loading = bool(getattr(self, "_sources_loading", False))
+        source_error = getattr(self.load_result, "error", "") or ""
         if not count:
             clear_selection(self)
-            loading = bool(getattr(self, "_sources_loading", False))
-            source_error = getattr(self.load_result, "error", "") or ""
             empty_text = _("Please wait") if loading else _(
                 "No source was found.\n\n"
                 "Create one from the ADD SOURCE panel on the home screen."
@@ -5900,7 +5978,11 @@ class GTAccountsScreen(Screen):
         set_text_if_changed(self["detail_action"], "OK  •  {}".format(localized_upper(_("Connect"))))
         # The full-width rows already carry the source metadata. Reserve the
         # line below them for loading and action feedback.
-        set_text_if_changed(self["message"], "")
+        ellipsize_dynamic_text(
+            self["message"],
+            _(SOURCE_LIST_READ_ERROR) if source_error == SOURCE_LIST_READ_ERROR and not loading else "",
+            fallback_chars=90,
+        )
         width, height, px = _scale()
         update_scrollbar(
             self,
@@ -5979,7 +6061,7 @@ class GTAccountsScreen(Screen):
 
     def delete_selected(self):
         if self._delete_job is not None:
-            set_text_if_changed(self["message"], _("Please wait"))
+            self._poll_delete_result()
             return
         if not self.accounts:
             set_text_if_changed(self["message"], _("No source is selected for deletion."))
@@ -6000,31 +6082,37 @@ class GTAccountsScreen(Screen):
         )
 
     def _delete_confirmed(self, confirmed):
+        if getattr(self, "_account_screen_closed", True):
+            return
         account = self._pending_delete
         self._pending_delete = None
         if not confirmed or account is None:
             set_text_if_changed(self["message"], _("Source deletion cancelled."))
             return
-        job = _UIJobToken(UI_SOURCE_DELETE_TIMEOUT_SECONDS)
-        with self._delete_state_lock:
-            if self._delete_closed or self._delete_job is not None:
-                job.cancel()
+        if self._delete_closed or self._delete_job is not None:
+            set_text_if_changed(self["message"], _("Please wait"))
+            return
+        try:
+            job = _UIJobToken(UI_SOURCE_DELETE_TIMEOUT_SECONDS)
+            with self._delete_state_lock:
+                self._delete_job = job
+                self._delete_account = account
+                self._delete_result = None
+                self._delete_result_ready = False
+            if start_timer(self._delete_timer, 100):
                 set_text_if_changed(self["message"], _("Please wait"))
+                threading.Thread(
+                    target=self._run_delete,
+                    args=(account, job, self.account_deleter,
+                          self._account_deleter_supports_limits, self.__dict__,
+                          self._delete_state_lock),
+                    daemon=True,
+                ).start()
                 return
-            self._delete_job = job
-            self._delete_account = account
-            self._delete_result = None
-            self._delete_result_ready = False
-        set_text_if_changed(self["message"], _("Please wait"))
-        worker = threading.Thread(
-            target=self._run_delete,
-            args=(account, job, self.account_deleter,
-                  self._account_deleter_supports_limits, self.__dict__,
-                  self._delete_state_lock),
-        )
-        worker.daemon = True
-        worker.start()
-        self._delete_timer.start(100, True)
+        except (OSError, RuntimeError, MemoryError) as error:
+            log_event("sources", "delete-worker-start-failed", error)
+        self._clear_delete_job()
+        self._show_delete_error()
 
     @staticmethod
     def _run_delete(account, job, account_deleter, supports_limits, state, state_lock):
@@ -6065,7 +6153,11 @@ class GTAccountsScreen(Screen):
                 # atomic account-file replace may have committed just before
                 # the deadline, and reporting failure here would disagree
                 # with the data already stored on disk.
-            self._delete_timer.start(250, True)
+            if not start_timer(self._delete_timer, 250):
+                # Retain the pending result. A later key press can collect the
+                # outcome without launching a second deletion while it runs.
+                job.cancel()
+                set_text_if_changed(self["message"], _("Please wait"))
             return
 
         with self._delete_state_lock:
@@ -6077,13 +6169,7 @@ class GTAccountsScreen(Screen):
             self._delete_result_ready = False
         succeeded, removed, detail = result
         if not succeeded:
-            ellipsize_dynamic_text(
-                self["message"],
-                _("Could not delete the source: {}").format(
-                    clean_dynamic_text(_localized_runtime_text(detail))
-                ),
-                fallback_chars=32,
-            )
+            self._show_delete_error(detail)
             return
         if str(
             getattr(account, "source_type", "xtream") or "xtream"
@@ -6107,19 +6193,32 @@ class GTAccountsScreen(Screen):
             fallback_chars=32,
         )
 
-    def _stop_delete_job(self):
+    def _show_delete_error(self, detail=""):
+        ellipsize_dynamic_text(
+            self["message"],
+            _("Could not delete the source: {}").format(
+                clean_dynamic_text(_localized_runtime_text(detail)) if detail else _("Error")
+            ),
+            fallback_chars=32,
+        )
+
+    def _clear_delete_job(self):
         with self._delete_state_lock:
-            self._delete_closed = True
             job = self._delete_job
             self._delete_job = None
             self._delete_account = None
             self._delete_result = None
             self._delete_result_ready = False
         _cancel_ui_job(job)
-        try:
-            self._delete_timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._delete_timer)
+
+    def _stop_delete_job(self):
+        if getattr(self, "_delete_closed", True):
+            return
+        self._delete_closed = True
+        self._clear_delete_job()
+        self._delete_timer_connection = None
+        self._delete_timer = None
 
     def open_selected(self):
         """Compatibility alias: OK now follows the direct-connect path."""
@@ -6155,15 +6254,20 @@ class GTAccountsScreen(Screen):
         account = self._selected_action_account()
         if account is not None:
             fingerprint = account_test_fingerprint(account)
-            self.session.open(
-                GTServerHealthScreen,
-                account,
-                checker=self.account_checker,
-                on_result=lambda result: self._manual_test_result(account, result, fingerprint),
-            )
+            try:
+                self.session.open(
+                    GTServerHealthScreen,
+                    account,
+                    checker=self.account_checker,
+                    on_result=lambda result: self._manual_test_result(account, result, fingerprint),
+                )
+            except Exception as error:
+                _restore_parent_after_open_failure(self, GTServerHealthScreen)
+                log_event("health", "test-dialog-open-failed", error)
+                self._show_account_test_error(error)
 
     def _manual_test_result(self, account, result, fingerprint=None):
-        if self._account_screen_closed:
+        if getattr(self, "_account_screen_closed", True):
             return
         key = _source_result_key(account)
         if fingerprint is None:
@@ -6191,6 +6295,8 @@ class GTAccountsScreen(Screen):
         self.session.open(GTM3UXMLTVSettingsScreen, account)
 
     def connect_selected(self):
+        if getattr(self, "_account_screen_closed", True):
+            return
         if not self.accounts:
             set_text_if_changed(self["message"], _("Please wait") if getattr(self, "_sources_loading", False)
                 else _("No source is available to connect."))
@@ -6217,12 +6323,17 @@ class GTAccountsScreen(Screen):
     def _connection_returned(self, *args):
         if getattr(self, "_account_screen_closed", True) is not False:
             return
+        if args and args[0] is MANAGE_SOURCES_REQUESTED:
+            self._close_accounts()
+            return
         if args and args[0] == PLAYLIST_FILES_CONNECTED:
             self._close_accounts(PLAYLIST_FILES_CONNECTED)
             return
         self._refresh()
 
     def _connection_started(self, account):
+        if getattr(self, "_account_screen_closed", True):
+            return
         _set_signal_label(
             self,
             "selected_status",
@@ -6248,6 +6359,8 @@ class GTAccountsScreen(Screen):
 
     def _connection_succeeded(self, account, result):
         del result
+        if getattr(self, "_account_screen_closed", True):
+            return
         _set_signal_label(
             self,
             "selected_status",
@@ -6263,6 +6376,8 @@ class GTAccountsScreen(Screen):
         )
 
     def _connection_failed(self, account, result):
+        if getattr(self, "_account_screen_closed", True):
+            return
         _set_signal_label(
             self,
             "selected_status",
@@ -6278,7 +6393,9 @@ class GTAccountsScreen(Screen):
             self["message"],
             _("Could not connect to {}: {}").format(
                 account.display_name,
-                _localized_runtime_text(result.detail or result.status),
+                _localized_runtime_text(
+                    getattr(result, "dns_warning", "") or result.detail or result.status
+                ),
             ),
             fallback_chars=30,
         )
@@ -6288,10 +6405,16 @@ class GTAccountsScreen(Screen):
             self._direct_connector.stop()
 
 
-def _open_mhub_sources(screen):
+def _open_mhub_sources(screen, *, return_via_welcome=False):
     from .mhub_ui import open_mhub_sources
 
-    open_mhub_sources(screen.session)
+    session = screen.session
+
+    def return_to_manage_sources():
+        if getattr(session, "current_dialog", screen) is screen:
+            screen.close(MANAGE_SOURCES_REQUESTED)
+
+    open_mhub_sources(session, on_manage_sources=return_to_manage_sources if return_via_welcome else None)
 
 
 class GTManageSourcesScreen(SourcePresentation, Screen):
@@ -6427,14 +6550,22 @@ class GTManageSourcesScreen(SourcePresentation, Screen):
 
     def open_selected(self):
         source_type = SOURCE_TYPES[self.selected_index]
-        if hasattr(self.session, "openWithCallback"):
-            self.session.openWithCallback(
-                self._accounts_closed,
-                GTAccountsScreen,
-                source_type=source_type,
+        try:
+            if hasattr(self.session, "openWithCallback"):
+                self.session.openWithCallback(
+                    self._accounts_closed,
+                    GTAccountsScreen,
+                    source_type=source_type,
+                )
+            else:
+                self.session.open(GTAccountsScreen, source_type=source_type)
+        except Exception as error:
+            _restore_parent_after_open_failure(self, GTAccountsScreen)
+            log_event("sources", "account-list-open-failed", error)
+            fit_dynamic_text(
+                self["message"], _("Could not open the content list."),
+                max_lines=3, fallback_chars=74,
             )
-        else:
-            self.session.open(GTAccountsScreen, source_type=source_type)
 
     def _accounts_closed(self, *args):
         if args and args[0] == PLAYLIST_FILES_CONNECTED:
@@ -6527,7 +6658,7 @@ class GTAddSourceTypeScreen(SourcePresentation, Screen):
             ["OkCancelActions", "DirectionActions", "ColorActions"],
             {
                 "ok": self.open_selected,
-                "green": lambda: _open_mhub_sources(self),
+                "green": lambda: _open_mhub_sources(self, return_via_welcome=True),
                 "cancel": self.close,
                 "up": self.move_up,
                 "down": self.move_down,
@@ -8171,8 +8302,7 @@ class GTServerHealthScreen(Screen):
         self._closed = False
         self._health_job = None
         self._health_signal = HEALTH_SIGNAL_NEUTRAL
-        self._timer = eTimer()
-        self._timer_connection = _connect_timer(self._timer, self._poll_result)
+        self._timer, self._timer_connection = _optional_ui_timer(self._poll_result)
 
         for widget_name in (
             "health_panel",
@@ -8250,9 +8380,9 @@ class GTServerHealthScreen(Screen):
         install_remote_footer(self, footer_items)
         actions = {
             "ok": self.start_check,
-            "cancel": self.close,
+            "cancel": self._close_health,
             "green": self.start_check,
-            "red": self.close,
+            "red": self._close_health,
         }
         if is_m3u:
             actions["blue"] = self.open_m3u_epg_settings
@@ -8413,7 +8543,7 @@ class GTServerHealthScreen(Screen):
         self["details"].setText(status)
 
     def start_check(self):
-        if self._checking or self._closed:
+        if getattr(self, "_closed", True) or self._checking:
             return
         self._checking = True
         self._result = None
@@ -8439,14 +8569,25 @@ class GTServerHealthScreen(Screen):
         )
         self["details"].setText(details)
         _cancel_ui_job(self._health_job)
-        job = _UIJobToken(UI_NETWORK_JOB_TIMEOUT_SECONDS)
-        self._health_job = job
-        worker = threading.Thread(
-            target=lambda: self._run_check(job),
-        )
-        worker.daemon = True
-        worker.start()
-        self._timer.start(150, True)
+        try:
+            job = _UIJobToken(UI_NETWORK_JOB_TIMEOUT_SECONDS)
+            self._health_job = job
+            if start_timer(self._timer, 150):
+                threading.Thread(target=self._run_check, args=(job,), daemon=True).start()
+                return
+        except (OSError, RuntimeError, MemoryError) as error:
+            log_event("health", "manual-check-start-failed", error)
+        self._show_check_failure()
+
+    def _show_check_failure(self):
+        self._checking = False
+        _cancel_ui_job(self._health_job)
+        self._health_job = None
+        stop_timer(self._timer)
+        self._set_health_visual(_("Error"), HEALTH_SIGNAL_RED, _("Error"))
+        self["details_left"].setText("")
+        self["details_right"].setText("")
+        self["details"].setText(_("The health check could not be completed."))
 
     def _run_check(self, job=None):
         try:
@@ -8468,26 +8609,16 @@ class GTServerHealthScreen(Screen):
 
     @seven_refresh_after
     def _poll_result(self):
-        if self._closed or not self._checking:
+        if getattr(self, "_closed", True) or not self._checking:
             return
         if not self._result_ready:
-            if self._health_job is not None and self._health_job.expired():
-                self._checking = False
-                self._health_job = None
-                self._set_health_visual(
-                    _("Error"),
-                    HEALTH_SIGNAL_RED,
-                    _("Error"),
-                )
-                self["details_left"].setText("")
-                self["details_right"].setText("")
-                self["details"].setText(_("The health check could not be completed."))
-                self._publish_result(ServerHealth(
-                    "ERROR", detail=N_("The health check could not be completed."),
-                    source_type=_source_type(self.account),
-                ))
+            if self._health_job is not None and not self._health_job.expired() and start_timer(self._timer, 150):
                 return
-            self._timer.start(150, True)
+            self._show_check_failure()
+            self._publish_result(ServerHealth(
+                "ERROR", detail=N_("The health check could not be completed."),
+                source_type=_source_type(self.account),
+            ))
             return
         self._checking = False
         self._health_job = None
@@ -8520,7 +8651,7 @@ class GTServerHealthScreen(Screen):
             )
             detail = clean_dynamic_text(
                 _localized_runtime_text(
-                    getattr(result, "detail", ""),
+                    getattr(result, "dns_warning", "") or getattr(result, "detail", ""),
                     N_("Information"),
                 )
             )
@@ -8645,18 +8776,25 @@ class GTServerHealthScreen(Screen):
         except Exception as error:
             log_event("health", "manual-result-refresh-failed", error)
 
+    def _close_health(self):
+        if getattr(self, "_closed", True):
+            return
+        self._stop()
+        self.close()
+
     def _stop(self):
+        if getattr(self, "_closed", True):
+            return
         self._closed = True
         _cancel_ui_job(self._health_job)
         self._health_job = None
-        try:
-            self._timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._timer)
+        self._timer_connection = None
+        self._timer = None
 
 
 class GTDashboardScreen(DashboardPresentation, Screen):
-    def __init__(self, session, account, health=None):
+    def __init__(self, session, account, health=None, *, content_client=None):
         self.skin = decorate_remote_footer(
             prepared_skin(_dashboard_skin),
             DASHBOARD_FOOTER_ITEMS,
@@ -8667,7 +8805,7 @@ class GTDashboardScreen(DashboardPresentation, Screen):
         )
         Screen.__init__(self, session)
         self.account = account
-        self._content_client = _matching_health_content_client(
+        self._content_client = content_client or _matching_health_content_client(
             account,
             health,
         )
@@ -8685,8 +8823,7 @@ class GTDashboardScreen(DashboardPresentation, Screen):
         self.selected_index = available[0] if available else 0
         self._dashboard_child_open = False
         self._dashboard_closed = False
-        self._clock_timer = eTimer()
-        self._clock_timer_connection = _connect_timer(self._clock_timer, self._update_clock)
+        self._clock_timer, self._clock_timer_connection = _optional_ui_timer(self._update_clock)
 
         status = getattr(health, "status", "") or "ONLINE"
         self._dashboard_status_text = clean_dynamic_text(_localized_runtime_text(status))
@@ -8780,37 +8917,40 @@ class GTDashboardScreen(DashboardPresentation, Screen):
             set_enabled(True)
 
     def _update_clock(self):
-        if self._dashboard_child_open or self._dashboard_closed:
+        if getattr(self, "_dashboard_closed", True) or self._dashboard_child_open:
             return
         now = datetime.datetime.now()
         self["clock"].setText(now.strftime("%H:%M"))
         remaining = 60 - now.second
-        self._clock_timer.start(max(250, remaining * 1000), True)
+        start_timer(self._clock_timer, max(250, remaining * 1000))
 
     def _stop_clock(self):
-        try:
-            self._clock_timer.stop()
-        except Exception:
-            pass
+        stop_timer(getattr(self, "_clock_timer", None))
 
     def _shutdown_dashboard(self):
+        if getattr(self, "_dashboard_closed", True):
+            return
         self._dashboard_closed = True
         self._stop_clock()
         self._clock_timer_connection = None
+        self._clock_timer = None
         self._content_client = None
         self._archive_client = None
 
     def _dashboard_shown(self):
-        if self._dashboard_closed:
+        if getattr(self, "_dashboard_closed", True):
             return
         self._dashboard_child_open = False
         self._update_clock()
 
     def _dashboard_child_closed(self, *args):
-        if args and args[0] == PLAYLIST_FILES_CONNECTED:
-            self.close(PLAYLIST_FILES_CONNECTED)
+        if getattr(self, "_dashboard_closed", True) is not False:
             return
-        if (not self._dashboard_closed and args and isinstance(args[0], tuple)
+        if args and (args[0] == PLAYLIST_FILES_CONNECTED or args[0] is MANAGE_SOURCES_REQUESTED):
+            self._shutdown_dashboard()
+            self.close(args[0])
+            return
+        if (args and isinstance(args[0], tuple)
                 and len(args[0]) == 3 and args[0][0] == "vod-layout"
                 and args[0][1] in ("movie", "series")):
             self._open_vod_library(args[0][1], args[0][2])
@@ -8840,7 +8980,7 @@ class GTDashboardScreen(DashboardPresentation, Screen):
                                    vod_layout_category=category_id)
 
     def _dashboard_content_client(self):
-        if _source_type(self.account) != "stalker":
+        if _source_type(self.account) not in ("stalker", "mhub"):
             return None
         if self._content_client is None:
             from .browser import content_client_for
@@ -8850,6 +8990,9 @@ class GTDashboardScreen(DashboardPresentation, Screen):
 
     def _action_available(self, action):
         action = str(action or "")
+        if _source_type(self.account) == "mhub":
+            client = getattr(self, "_content_client", None)
+            return action == "settings" or (client is not None and _source_supports(client, action))
         if action in ("settings", "discover"):
             return True
         if action == "catchup":
@@ -8928,6 +9071,8 @@ class GTDashboardScreen(DashboardPresentation, Screen):
         self._refresh_selection()
 
     def cancel_or_close(self):
+        if getattr(self, "_dashboard_closed", True):
+            return
         if self._menu_move_backup is not None:
             self._menu_items = self._menu_move_backup
             self.selected_index = self._menu_move_origin
@@ -8936,6 +9081,7 @@ class GTDashboardScreen(DashboardPresentation, Screen):
             set_remote_footer(self, DASHBOARD_FOOTER_ITEMS)
             self._refresh_selection()
             return
+        self._shutdown_dashboard()
         self.close()
 
     def open_selected(self):
@@ -8946,7 +9092,8 @@ class GTDashboardScreen(DashboardPresentation, Screen):
         if not self._action_available(item[2]):
             self._open_feature(
                 _("Not available"),
-                _("Standard M3U sources support Live TV only."),
+                _("This source does not support the selected content type.") if _source_type(self.account) == "mhub"
+                else _("Standard M3U sources support Live TV only."),
             )
             return
         if item[2] in ("movie", "series"):
@@ -8959,6 +9106,7 @@ class GTDashboardScreen(DashboardPresentation, Screen):
                 self.account,
                 item[2],
                 self._dashboard_content_client(),
+                manage_sources_shortcut=callable(getattr(self.session, "openWithCallback", None)),
             )
         elif item[2] == "catchup":
             from .catchup import ArchiveClient
@@ -9060,27 +9208,24 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         self._child_screen_open = False
         self._auto_login_source = ""
         self._auto_login_attempted = False
+        self._auto_login_armed = False
         self._auto_login_connecting = False
-        self._auto_login_timer = eTimer()
-        self._auto_login_timer_connection = _connect_timer(self._auto_login_timer, self._begin_auto_login)
-        self._auto_login_spinner_timer = eTimer()
-        self._auto_login_spinner_connection = _connect_timer(
-            self._auto_login_spinner_timer,
+        self._account_preview_closed = False
+        self._auto_login_timer, self._auto_login_timer_connection = _optional_ui_timer(
+            self._begin_auto_login,
+        )
+        self._auto_login_spinner_timer, self._auto_login_spinner_connection = _optional_ui_timer(
             self._animate_auto_login,
         )
-        self._account_preview_closed = False
+        self._account_preview_armed = False
         self._account_preview_generation = 0
         self._account_preview_job = None
         self._account_preview_mailbox = None
         self._account_preview_cache = {}
-        self._account_preview_debounce_timer = eTimer()
-        self._account_preview_debounce_connection = _connect_timer(
-            self._account_preview_debounce_timer,
+        self._account_preview_debounce_timer, self._account_preview_debounce_connection = _optional_ui_timer(
             self._start_account_preview_check,
         )
-        self._account_preview_poll_timer = eTimer()
-        self._account_preview_poll_connection = _connect_timer(
-            self._account_preview_poll_timer,
+        self._account_preview_poll_timer, self._account_preview_poll_connection = _optional_ui_timer(
             self._poll_account_preview_check,
         )
 
@@ -9140,8 +9285,8 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
             ],
             {
                 "ok": self.open_selected,
-                "cancel": self.close,
-                "back": self.close,
+                "cancel": self._close_welcome,
+                "back": self._close_welcome,
                 "left": self.previous_action,
                 "right": self.next_action,
                 "up": self.previous_account,
@@ -9149,7 +9294,7 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
                 "green": self.open_accounts,
                 "blue": self.toggle_auto_login,
                 "menu": self.open_settings,
-                "red": self.close,
+                "red": self._close_welcome,
             },
             -1,
         )
@@ -9169,9 +9314,9 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
             self.onShown.append(self._schedule_auto_login)
         if hasattr(self, "onClose"):
             self.onClose.append(_deactivate_live_patch)
+            self.onClose.append(self._stop_account_preview)
             self.onClose.append(self._stop_auto_login)
             self.onClose.append(self._stop_direct_connection)
-            self.onClose.append(self._stop_account_preview)
             self.onClose.append(clear_memory_cache)
         self.setTitle("{} v{}".format(PLUGIN_NAME, PLUGIN_VERSION))
 
@@ -9185,19 +9330,25 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         show_auto_login_overlay(self, self._auto_login_connecting, name)
 
     def _schedule_auto_login(self):
-        self._sources_shown = True
-        if getattr(self, "_sources_loading", False):
+        if getattr(self, "_account_preview_closed", True):
             return
-        if self._account_preview_closed or self._auto_login_attempted:
+        self._sources_shown = True
+        if getattr(self, "_sources_loading", False) or self._auto_login_attempted:
             return
         self._auto_login_attempted = True
         if self._auto_login_source:
             self._cancel_account_preview()
             # Defer until the welcome screen and its artwork have been drawn.
-            self._auto_login_timer.start(80, True)
+            self._auto_login_armed = True
+            if not start_timer(self._auto_login_timer, 80):
+                self._cancel_auto_login_start()
+                self._schedule_account_preview_check()
 
     def _begin_auto_login(self):
-        if self._account_preview_closed or self._child_screen_open:
+        if getattr(self, "_account_preview_closed", True) or not self._auto_login_armed:
+            return
+        self._cancel_auto_login_start()
+        if self._child_screen_open:
             return
         if self._direct_connector is not None and self._direct_connector.active:
             return
@@ -9211,35 +9362,45 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         self._start_connection(account, automatic=True)
 
     def _set_auto_login_connecting(self, visible, account=None):
+        if getattr(self, "_account_preview_closed", True):
+            return
         self._auto_login_connecting = bool(visible)
         name = _source_list_labels(account)[0] if account is not None else ""
         show_auto_login_overlay(self, visible, name)
         self._set_remote_actions_enabled(not visible)
         self["auto_login_actions"].setEnabled(bool(visible))
-        self._auto_login_spinner_timer.stop()
+        stop_timer(self._auto_login_spinner_timer)
         if visible:
-            self._auto_login_spinner_timer.start(90, True)
+            start_timer(self._auto_login_spinner_timer, 90)
 
     def _animate_auto_login(self):
-        if not self._auto_login_connecting or self._account_preview_closed:
+        if getattr(self, "_account_preview_closed", True) or not self._auto_login_connecting:
             return
         advance_auto_login_spinner(self)
-        self._auto_login_spinner_timer.start(90, True)
+        start_timer(self._auto_login_spinner_timer, 90)
 
     def cancel_auto_login(self):
-        if not self._auto_login_connecting:
+        if getattr(self, "_account_preview_closed", True) or not self._auto_login_connecting:
             return
         self._stop_direct_connection()
         self._set_auto_login_connecting(False)
         self._refresh()
         self._schedule_account_preview_check()
 
+    def _cancel_auto_login_start(self):
+        self._auto_login_armed = False
+        stop_timer(self._auto_login_timer)
+
     def _stop_auto_login(self):
-        self._auto_login_timer.stop()
-        self._auto_login_spinner_timer.stop()
+        if not hasattr(self, "_auto_login_timer"):
+            return
+        self._auto_login_connecting = False
+        self._cancel_auto_login_start()
+        stop_timer(self._auto_login_spinner_timer)
         self._auto_login_timer_connection = None
         self._auto_login_spinner_connection = None
-        self._auto_login_connecting = False
+        self._auto_login_timer = None
+        self._auto_login_spinner_timer = None
 
     def toggle_auto_login(self):
         if not self.accounts or self._child_screen_open or self._auto_login_connecting:
@@ -9247,7 +9408,7 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         if self._direct_connector is not None and self._direct_connector.active:
             set_text_if_changed(self["hint"], _("A source connection is already in progress."))
             return
-        self._auto_login_timer.stop()
+        self._cancel_auto_login_start()
         self._auto_login_attempted = True
         account = self.accounts[self.selected_account_index]
         status, key, owner = toggle_auto_login_selection(account, self.accounts)
@@ -9284,24 +9445,22 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         return self.load_result.accounts
 
     def reload_accounts(self, *args):
+        if getattr(self, "_account_preview_closed", True):
+            return False
         self._sources_loading = True
-        reader = getattr(self, "_sources_reader", None)
-        if reader is None:
-            reader = self._sources_reader = SourceLoader(eTimer(), _connect_timer, self._apply_accounts_reload)
-            self.onClose.append(reader.close)
         self._cancel_account_preview()
-        self._account_preview_cache.clear()
         self._refresh()
-        reader.request(lambda: (self.account_loader(), load_player_settings()))
+        return _request_source_reload(self, lambda: (self.account_loader(), load_player_settings()))
 
     def _apply_accounts_reload(self, result, error=None):
+        if getattr(self, "_account_preview_closed", True):
+            return
         self._sources_loading = False
         if error is not None:
-            if self.load_result is None:
-                self.load_result = PlaylistLoadResult([], [], str(error))
-            self._refresh()
+            _show_source_reload_error(self, error)
             return
         self.load_result, settings = result
+        self._account_preview_cache.clear()
         self._auto_login_source = settings.auto_login_source
         refresh_screen_selection(
             self, settings.channel_highlight,
@@ -9318,6 +9477,7 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
 
     def _refresh(self):
         count = len(self.accounts)
+        reload_failed = getattr(self.load_result, "error", "") == SOURCE_LIST_READ_ERROR
         if count:
             account = self.accounts[self.selected_account_index]
             account_widget = self["account_card"]
@@ -9341,7 +9501,7 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
             cached = self._account_preview_cache.get(id(account))
             if cached is not None:
                 self._show_account_preview(cached)
-            elif _source_type(account) == "m3u":
+            elif reload_failed or _source_type(account) == "m3u":
                 self._show_unknown_account_preview()
             else:
                 self._show_pending_account_preview()
@@ -9370,6 +9530,8 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
             set_text_if_changed(self["account_meta"], "{}: 0".format(_("Sources")))
             set_text_if_changed(self["hint"], _("No saved source. Create one from the ADD SOURCE panel."))
 
+        if reload_failed and not getattr(self, "_sources_loading", False):
+            ellipsize_dynamic_text(self["hint"], _(SOURCE_LIST_READ_ERROR), fallback_chars=94)
         if not hasattr(self, '_welcome_px'):
             set_text_if_changed(self["connect_button"], _("CONNECT SOURCE"))
             set_text_if_changed(self["accounts_button"], _("MANAGE SOURCES"))
@@ -9521,37 +9683,46 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         )
 
     def _cancel_account_preview(self):
+        self._account_preview_armed = False
         self._account_preview_generation += 1
         _cancel_ui_job(self._account_preview_job)
         self._account_preview_job = None
         self._account_preview_mailbox = None
-        for timer in (
-            self._account_preview_debounce_timer,
-            self._account_preview_poll_timer,
-        ):
-            try:
-                timer.stop()
-            except Exception:
-                pass
+        stop_timer(self._account_preview_debounce_timer)
+        stop_timer(self._account_preview_poll_timer)
+
+    def _account_preview_unavailable(self):
+        self._cancel_account_preview()
+        if self.accounts and id(self.accounts[self.selected_account_index]) not in self._account_preview_cache:
+            self._show_unknown_account_preview()
 
     def _schedule_account_preview_check(self):
+        if getattr(self, "_account_preview_closed", True):
+            return
         self._cancel_account_preview()
-        if self._account_preview_closed or not self.accounts:
+        if not self.accounts:
             return
         account = self.accounts[self.selected_account_index]
         if _source_type(account) == "m3u":
             self._show_unknown_account_preview()
             return
+        self._account_preview_armed = True
+        if self._account_preview_poll_timer is None or not start_timer(
+            self._account_preview_debounce_timer, WELCOME_ACCOUNT_QUERY_DEBOUNCE_MS,
+        ):
+            self._account_preview_unavailable()
+            return
         if id(account) not in self._account_preview_cache:
             self._show_pending_account_preview()
-        self._account_preview_debounce_timer.start(
-            WELCOME_ACCOUNT_QUERY_DEBOUNCE_MS,
-            True,
-        )
 
     def _start_account_preview_check(self):
-        if getattr(self, "_account_preview_closed", True) or not self.accounts:
+        if (
+            getattr(self, "_account_preview_closed", True)
+            or not self._account_preview_armed
+            or not self.accounts
+        ):
             return
+        self._account_preview_armed = False
         account = self.accounts[self.selected_account_index]
         if _source_type(account) == "m3u":
             self._show_unknown_account_preview()
@@ -9572,16 +9743,12 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
                 ),
                 daemon=True,
             )
+            if not start_timer(self._account_preview_poll_timer, WELCOME_ACCOUNT_QUERY_POLL_MS):
+                self._account_preview_unavailable()
+                return
             worker.start()
         except (OSError, RuntimeError, MemoryError):
-            self._cancel_account_preview()
-            if id(account) not in self._account_preview_cache:
-                self._show_unknown_account_preview()
-            return
-        self._account_preview_poll_timer.start(
-            WELCOME_ACCOUNT_QUERY_POLL_MS,
-            True,
-        )
+            self._account_preview_unavailable()
 
     @staticmethod
     def _run_account_preview_check(account, generation, job, checker, mailbox):
@@ -9628,15 +9795,11 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
             if job is None:
                 return
             if job.expired():
-                _cancel_ui_job(job)
-                self._account_preview_job = None
-                self._account_preview_mailbox = None
+                self._cancel_account_preview()
                 self._show_unknown_account_preview()
                 return
-            self._account_preview_poll_timer.start(
-                WELCOME_ACCOUNT_QUERY_POLL_MS,
-                True,
-            )
+            if not start_timer(self._account_preview_poll_timer, WELCOME_ACCOUNT_QUERY_POLL_MS):
+                self._account_preview_unavailable()
             return
         self._account_preview_job = None
         self._account_preview_mailbox = None
@@ -9653,10 +9816,25 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         self._show_account_preview(result)
 
     def _stop_account_preview(self):
+        if getattr(self, "_account_preview_closed", True):
+            return
         self._account_preview_closed = True
         self._cancel_account_preview()
         self._account_preview_debounce_connection = None
         self._account_preview_poll_connection = None
+        self._account_preview_debounce_timer = None
+        self._account_preview_poll_timer = None
+
+    def _close_welcome(self):
+        if getattr(self, "_account_preview_closed", True):
+            return
+        self._stop_account_preview()
+        reader = getattr(self, "_sources_reader", None)
+        if reader is not None:
+            reader.close()
+        self._stop_auto_login()
+        self._stop_direct_connection()
+        self.close()
 
     def open_selected(self):
         if self.selected_action == 0:
@@ -9677,7 +9855,9 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         self.open_add_source()
 
     def connect_selected(self):
-        self._auto_login_timer.stop()
+        if getattr(self, "_account_preview_closed", True):
+            return
+        self._cancel_auto_login_start()
         self._auto_login_attempted = True
         if not self.accounts:
             self.open_accounts()
@@ -9701,7 +9881,7 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
                 on_started=self._connection_started,
                 on_success=self._connection_succeeded,
                 on_failure=self._connection_failed,
-                on_return=self.reload_accounts,
+                on_return=self._connection_returned,
                 automatic=automatic,
             )
             self._direct_connector.start()
@@ -9711,7 +9891,21 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
                 "ERROR", detail=N_("The health check could not be completed."),
             ))
 
+    def _connection_returned(self, *args):
+        if getattr(self, "_account_preview_closed", True) is not False:
+            return
+        if args and args[0] is MANAGE_SOURCES_REQUESTED:
+            try:
+                self.open_accounts()
+            except Exception as error:
+                log_event("sources", "shortcut-open-failed", error)
+                set_text_if_changed(self["hint"], _("Could not open the content list."))
+            return
+        self.reload_accounts(*args)
+
     def _connection_started(self, account):
+        if getattr(self, "_account_preview_closed", True):
+            return
         set_text_if_changed(self["account_status"], _("CONNECTING..."))
         ellipsize_dynamic_text(
             self["hint"],
@@ -9723,6 +9917,8 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
 
     def _connection_succeeded(self, account, result):
         del result
+        if getattr(self, "_account_preview_closed", True):
+            return
         if self._auto_login_connecting:
             self._set_auto_login_connecting(False)
         set_text_if_changed(self["account_status"], _("CONNECTED"))
@@ -9735,6 +9931,8 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         )
 
     def _connection_failed(self, account, result):
+        if getattr(self, "_account_preview_closed", True):
+            return
         if self._auto_login_connecting:
             self._set_auto_login_connecting(False)
         ellipsize_dynamic_text(
@@ -9746,7 +9944,9 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
             self["hint"],
             _("Could not connect to {}: {}").format(
                 account.display_name,
-                _localized_runtime_text(result.detail or result.status),
+                _localized_runtime_text(
+                    getattr(result, "dns_warning", "") or result.detail or result.status
+                ),
             ),
             fallback_chars=94,
         )
@@ -9762,16 +9962,20 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
             set_enabled(bool(enabled) and not self._auto_login_connecting)
 
     def _begin_child_screen(self):
+        if getattr(self, "_account_preview_closed", True):
+            return False
         if self._child_screen_open:
             set_text_if_changed(self["hint"], _("Close the open screen before opening another one."))
             return False
-        self._auto_login_timer.stop()
+        self._cancel_auto_login_start()
         self._auto_login_attempted = True
         self._child_screen_open = True
         self._set_remote_actions_enabled(False)
         return True
 
     def _child_screen_closed(self, callback, *args):
+        if getattr(self, "_account_preview_closed", True):
+            return
         self._child_screen_open = False
         self._set_remote_actions_enabled(True)
         if callback is not None:
@@ -9825,6 +10029,8 @@ class GTIPTVPlayerProScreen(WelcomePresentation, Screen):
         return self.open_add_source()
 
     def _source_type_selected(self, source_type=None):
+        if source_type is MANAGE_SOURCES_REQUESTED:
+            return self._connection_returned(source_type)
         source_type = str(source_type or "").lower()
         if source_type == "xtream":
             screen = GTAddAccountScreen

@@ -14,6 +14,7 @@ existing receiver profiles, including SX88 V2's native batched movement.
 """
 
 from enigma import eTimer
+from .source_loader import connect_timer, stop_timer
 
 try:
     from enigma import (
@@ -122,13 +123,6 @@ def _requires_batched_scroll(identity=None):
 BATCHED_SCROLL = _requires_batched_scroll()
 
 
-def _connect_timer(timer, callback):
-    try:
-        timer.timeout.connect(callback)
-    except AttributeError:
-        timer.callback.append(callback)
-
-
 class _ScrollActivity(object):
     """Pause hidden text, including updates arriving after the screen hides."""
 
@@ -138,7 +132,7 @@ class _ScrollActivity(object):
 
     def suspend_scroll(self):
         self._gt_scroll_suspended = True
-        self._gt_scroll_timer.stop()
+        stop_timer(self._gt_scroll_timer)
 
     def resume_scroll(self):
         if not self._gt_scroll_suspended:
@@ -154,7 +148,7 @@ class _ScrollActivity(object):
 
     def defer_scroll(self):
         """Let navigation settle without moving or re-laying out the label."""
-        self._gt_scroll_timer.stop()
+        stop_timer(self._gt_scroll_timer)
         if not self._gt_scroll_suspended and self._gt_last_position() > 0:
             self._gt_start_timer(SMOOTH_SCROLL_INITIAL_DELAY_MS)
 
@@ -180,7 +174,7 @@ class GTNativeSmoothScrollLabel(_ScrollActivity, ScrollLabel):
         self._gt_rendered_text = None
         self._gt_rendered_ready = False
         self._gt_driver_safe_scroll = bool(DRIVER_SAFE_SCROLL)
-        _connect_timer(self._gt_scroll_timer, self._gt_scroll_tick)
+        self._gt_scroll_connection = connect_timer(self._gt_scroll_timer, self._gt_scroll_tick)
 
     def _gt_layout_ready(self):
         try:
@@ -244,15 +238,12 @@ class GTNativeSmoothScrollLabel(_ScrollActivity, ScrollLabel):
         self._gt_start_timer(SMOOTH_SCROLL_INITIAL_DELAY_MS)
 
     def stop_scroll(self):
-        try:
-            self._gt_scroll_timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._gt_scroll_timer)
         self._gt_scroll_phase = "idle"
 
     def _gt_scroll_tick(self):
         if self._gt_scroll_suspended:
-            self._gt_scroll_timer.stop()
+            stop_timer(self._gt_scroll_timer)
             return
         last_position = self._gt_last_position()
         if last_position <= 0:
@@ -367,7 +358,7 @@ class GTSF8008CanvasScrollLabel(_ScrollActivity, GUIComponent):
         self.totalTextHeight = 0
         self.TotalTextHeight = 0
         self.pageHeight = 0
-        _connect_timer(self._gt_scroll_timer, self._gt_scroll_tick)
+        self._gt_scroll_connection = connect_timer(self._gt_scroll_timer, self._gt_scroll_tick)
 
     def _gt_read_skin(self, parent):
         canvas_attributes = []
@@ -559,15 +550,12 @@ class GTSF8008CanvasScrollLabel(_ScrollActivity, GUIComponent):
         self._gt_start_timer(SMOOTH_SCROLL_INITIAL_DELAY_MS)
 
     def stop_scroll(self):
-        try:
-            self._gt_scroll_timer.stop()
-        except Exception:
-            pass
+        stop_timer(self._gt_scroll_timer)
         self._gt_scroll_phase = "idle"
 
     def _gt_scroll_tick(self):
         if self._gt_scroll_suspended:
-            self._gt_scroll_timer.stop()
+            stop_timer(self._gt_scroll_timer)
             return
         last_position = self._gt_last_position()
         if last_position <= 0:

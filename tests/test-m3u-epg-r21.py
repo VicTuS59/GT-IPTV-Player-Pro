@@ -54,6 +54,44 @@ def http_response(body, headers):
     return response
 
 
+class PlaylistFormatTests(unittest.TestCase):
+    def test_channel_lists_accept_a_trailing_endlist(self):
+        cases = {
+            'plain': M3U + b'#EXT-X-ENDLIST',
+            'with_metadata': (
+                b'#EXTM3U url-tvg="https://example.org/epg.xml"\r\n'
+                b'#EXTINF:-1 tvg-id="one.de" group-title="News" '
+                b'tvg-logo="https://example.org/logo.png",Das Erste HD\r\n'
+                b'https://example.org/live.m3u8\r\n'
+                b' #ext-x-endlist \r\n\r\n'
+            ),
+        }
+        for name, playlist in cases.items():
+            with self.subTest(name=name):
+                client = make_client(fetcher=lambda *_args, **_kwargs: playlist)
+                result = client.prepare()
+                self.assertEqual((result['channels'], result['categories']), (1, 1))
+
+    def test_hls_and_nonterminal_endlist_remain_invalid(self):
+        cases = {
+            'media': (
+                b'#EXTM3U\n#EXT-X-TARGETDURATION:6\n'
+                b'#EXTINF:6,Segment\nhttps://example.org/segment.ts\n#EXT-X-ENDLIST\n'
+            ),
+            'master': (
+                b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nhttps://example.org/variant.m3u8\n'
+            ),
+            'empty': b'#EXTM3U\n#EXT-X-ENDLIST\n',
+            'before_channel': M3U + b'#EXT-X-ENDLIST\n#EXTINF:-1,Another\nhttps://example.org/other\n',
+            'before_hls_tag': M3U + b'#EXT-X-ENDLIST\n#EXT-X-TARGETDURATION:6\n',
+        }
+        for name, manifest in cases.items():
+            with self.subTest(name=name):
+                with self.assertRaises(m3u.ContentError) as raised:
+                    m3u._parse_m3u(manifest, SOURCE, 0, lambda _deadline: None)
+                self.assertEqual(raised.exception.reason, m3u.ContentError.INVALID_RESPONSE)
+
+
 class TransportTests(unittest.TestCase):
     def test_progressing_download_can_cross_the_previous_deadline(self):
         clock = types.SimpleNamespace(seconds=0)
@@ -68,9 +106,13 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(client.prepare()['channels'], 1)
 
     def test_remote_m3u_connection_uses_the_longer_budget_before_browsing(self):
+        from GTIPTVPlayerPro.source_loader import start_timer, stop_timer
+
         tree = ast.parse((PLUGIN / 'main.py').read_bytes())
         connection = next(node for node in tree.body if isinstance(node, ast.ClassDef)
                           and node.name == '_DirectAccountConnection')
+        timer_factory = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                             and node.name == '_optional_ui_timer')
 
         class Job:
             def __init__(self, timeout):
@@ -84,12 +126,15 @@ class TransportTests(unittest.TestCase):
                 return True
 
         checker = Mock(return_value=types.SimpleNamespace(status='ONLINE'))
-        worker = lambda target: types.SimpleNamespace(start=target)
+        def worker(target, args, daemon):
+            return types.SimpleNamespace(start=lambda: target(*args))
+
         namespace = {'__package__': 'GTIPTVPlayerPro', '_source_type': lambda account: account.source_type,
                      'eTimer': Mock(), '_connect_timer': Mock(), '_UIJobToken': Job, '_cancel_ui_job': Mock(),
+                     'start_timer': start_timer, 'stop_timer': stop_timer,
                      'threading': types.SimpleNamespace(Thread=worker), 'UI_NETWORK_JOB_TIMEOUT_SECONDS': 30,
                      'check_source_health': checker}
-        exec(compile(ast.Module(body=[connection], type_ignores=[]), 'main.py', 'exec'), namespace)
+        exec(compile(ast.Module(body=[timer_factory, connection], type_ignores=[]), 'main.py', 'exec'), namespace)
         result = namespace['_DirectAccountConnection'](None, SOURCE)
         result.start()
         self.assertGreater(result._job.timeout, m3u.M3U_REMOTE_PREPARE_TIMEOUT)

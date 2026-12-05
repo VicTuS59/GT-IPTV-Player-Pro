@@ -167,6 +167,8 @@ def load_guide(client, item, day=None):
         return GuideBatch()
     if kind == "stalker":
         return _stalker_guide(client, item, day)
+    if kind == "mhub":
+        return GuideBatch(client.load_guide_events(item))
     if kind == "m3u":
         from .m3u_epg_settings import get_m3u_epg_binding
         from .m3u_epg import M3UEPGError, binding_fingerprint, read_guide_events
