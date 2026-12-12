@@ -6,17 +6,37 @@
 import time
 
 from .diagnostics import log_event
-from .live_recovery import _normalise_pts, _read_proc_pts, media_snapshot, reference_identity
-from .source_loader import stop_timer
+from .live_recovery import (
+    _normalise_pts, _read_displayed_frames, _read_dvb_video_pts, _read_proc_pts, media_snapshot,
+    reference_identity,
+)
+from .source_loader import connect_timer, start_timer, stop_timer
+from .stream_resolution import read_resolution
+
+try:
+    from enigma import eTimer
+except ImportError:
+    eTimer = None
+
+try:
+    from enigma import iPlayableService
+except ImportError:
+    iPlayableService = None
 
 
 LIVE_STARTUP_POLL_MS = 150
 LIVE_STARTUP_TIMEOUT = 5.0
 LIVE_SERVICE_INFO_GRACE = 5.0
 LIVE_VIDEO_UNVERIFIED = object()
+LIVE_DECODER_RUNNING = object()
 _PREVIEW_POSITION_DELAY = 0.6
 _FRAME_COUNTER_GRACE = 0.6
 _VIDEO_CLOCK_GAP = 0.9
+_POSITION_CLOCK_GAP = 2.5
+_DECODER_SAMPLE_INTERVAL = 0.3
+_PREVIOUS_CLOCK_TOLERANCE = 45000
+_LIVE_RESTORE_TIMEOUT = 15.0
+_LIVE_RESTORE_WATCHES = {}
 _PTS_MASK = (1 << 33) - 1
 _NATIVE_ERRORS = (AttributeError, OSError, RuntimeError, TypeError, ValueError, OverflowError, MemoryError)
 _REFERENCE_GETTERS = ('getCurrentlyPlayingServiceReference', 'getCurrentlyPlayingServiceOrGroup',
@@ -67,10 +87,10 @@ def navigation_reference(navigation, *, include_original=True):
     return None
 
 
-def navigation_is_playing(navigation, reference):
+def navigation_is_playing(navigation, reference, *, include_original=True):
     """An old service reference is not evidence that its decoder is running."""
     return (navigation_reference(navigation, include_original=False) is not None
-            and navigation_matches(navigation, reference) is True
+            and navigation_matches(navigation, reference, include_original=include_original) is True
             and bool(_call(navigation, 'getCurrentService')))
 
 
@@ -92,6 +112,18 @@ def _deferred_reference(payload):
     return None
 
 
+def _retry_callback_reference(navigation, callback):
+    if isinstance(callback, _GuardedRetry):
+        if callback.owner is None or not callback.owner.requested:
+            return None
+        callback = callback.callback
+    action = getattr(callback, 'fnc', None) or getattr(callback, 'func', None)
+    args = getattr(callback, 'args', ())
+    if action == getattr(navigation, 'playService', None) and args:
+        return args[0]
+    return None
+
+
 def navigation_pending_reference(navigation):
     """Read the requested reference without treating it as the playing service."""
     for attribute, _, _ in _DEFERRED_PLAY:
@@ -101,21 +133,24 @@ def navigation_pending_reference(navigation):
     timer = getattr(navigation, 'retryServicePlayTimer', None)
     if not _call(timer, 'isActive'):
         return None
-    for callback in _timer_callbacks(timer) or ():
-        actual = callback.callback if isinstance(callback, _GuardedRetry) else callback
-        action = getattr(actual, 'fnc', None) or getattr(actual, 'func', None)
-        args = getattr(actual, 'args', ())
-        if action == getattr(navigation, 'playService', None) and args:
-            return args[0]
+    callbacks = _timer_callbacks(timer)
+    try:
+        for index in range(len(callbacks) if callbacks is not None else 0):
+            reference = _retry_callback_reference(navigation, callbacks[index])
+            if reference is not None:
+                return reference
+    except _NATIVE_ERRORS:
+        pass
     return None
 
 
-def navigation_taken_over(navigation, *owned):
+def navigation_taken_over(navigation, *owned, include_original=True):
     pending = navigation_pending_reference(navigation)
     if pending is not None:
         return not any(_same_reference(pending, reference) for reference in owned)
     return (navigation_reference(navigation, include_original=False) is not None
-            and all(navigation_matches(navigation, reference) is False for reference in owned))
+            and all(navigation_matches(navigation, reference, include_original=include_original) is False
+                    for reference in owned if reference is not None))
 
 
 class _GuardedRetry:
@@ -132,10 +167,7 @@ class _GuardedRetry:
             # The image's retry is a one-shot. An already delivered callback
             # must neither keep the owner alive nor submit the tune again.
             self.owner = self.callback = None
-        if not owner.superseded():
-            return owner._run_native(callback, *args, **kwargs)
-        if owner._handed_off:
-            owner.cancel()
+        return owner._run_deferred(callback, *args, **kwargs)
 
 
 class _DeferredPlay:
@@ -147,31 +179,47 @@ class _DeferredPlay:
         self.payload = payload
         self.timer = timer
         self.dispatcher = dispatcher
-        callbacks = _timer_callbacks(timer)
-        for index, callback in enumerate(callbacks or ()):
-            actual = callback.dispatcher if isinstance(callback, _DeferredPlay) else callback
-            if actual == dispatcher:
-                callbacks[index] = self
-                break
+        self.wrapped = False
+
+    def guard(self):
+        callbacks = _timer_callbacks(self.timer)
+        try:
+            for index in range(len(callbacks) if callbacks is not None else 0):
+                callback = callbacks[index]
+                actual = callback.dispatcher if isinstance(callback, _DeferredPlay) else callback
+                if actual == self.dispatcher:
+                    callbacks[index] = self
+                    self.wrapped = True
+                    break
+        except _NATIVE_ERRORS:
+            # Keep ownership of the payload even if the dispatcher cannot be wrapped.
+            pass
 
     def active(self):
         return getattr(self.owner.navigation, self.attribute, None) is self.payload
 
     def detach(self):
+        self.wrapped = False
         callbacks = _timer_callbacks(self.timer)
-        for index, callback in enumerate(callbacks or ()):
-            if callback is self:
-                callbacks[index] = self.dispatcher
-                break
+        try:
+            for index in range(len(callbacks) if callbacks is not None else 0):
+                if callbacks[index] is self:
+                    callbacks[index] = self.dispatcher
+                    break
+        except _NATIVE_ERRORS:
+            pass
 
     def cancel(self):
+        try:
+            if self.active():
+                stop_timer(self.timer)
+                if self.attribute == '_playRestArgs':
+                    self.owner.navigation._playRestArgs = None
+                else:
+                    del self.owner.navigation._pendingPlay
+        except _NATIVE_ERRORS:
+            pass
         self.detach()
-        if self.active():
-            if self.attribute == '_playRestArgs':
-                self.owner.navigation._playRestArgs = None
-            else:
-                del self.owner.navigation._pendingPlay
-            stop_timer(self.timer)
 
     def __call__(self, *args, **kwargs):
         self.detach()
@@ -179,10 +227,7 @@ class _DeferredPlay:
             return None
         if not self.active():
             return self.dispatcher(*args, **kwargs)
-        if self.owner.superseded():
-            self.cancel()
-            return None
-        return self.owner._run_native(self.dispatcher, *args, **kwargs)
+        return self.owner._run_deferred(self.dispatcher, *args, **kwargs)
 
 
 class NativeTuneRetry:
@@ -197,6 +242,9 @@ class NativeTuneRetry:
         self._original_service = None
         self._original_references = ()
         self._handed_off = False
+        self._on_restore_complete = None
+        self._restore_timer = self._restore_connection = None
+        self._restore_deadline = 0.0
         self.requested = False
 
     def _timer(self):
@@ -214,23 +262,41 @@ class NativeTuneRetry:
     def _run_native(self, operation, *args, **kwargs):
         before = tuple(getattr(self.navigation, phase[0], None) for phase in _DEFERRED_PLAY)
         timer_before = self._timer()
-        callbacks_before = tuple(_timer_callbacks(timer_before) or ())
-        failed = False
+        callbacks = _timer_callbacks(timer_before)
         try:
-            return operation(*args, **kwargs)
-        except Exception as error:
-            if not self._handed_off:
-                raise
-            failed = True
-            log_event('playback', 'The deferred service restore failed', error)
+            callbacks_before = tuple(callbacks or ()) if callbacks is not None else None
+        except _NATIVE_ERRORS:
+            callbacks_before = None
+        recover_reused = (callbacks_before is None and timer_before is not None
+                          and (id(timer_before) in self._timers
+                               or _call(timer_before, 'isActive') in (False, 0)
+                               or self._callbacks_for_other_references(callbacks)))
+        try:
+            result = operation(*args, **kwargs)
         finally:
             if self.requested:
-                self._track_deferred(before)
-                self._guard_timer(timer_before, callbacks_before)
-                if failed or (self._handed_off and not self._has_pending()):
+                try:
+                    self._track_deferred(before)
+                finally:
+                    self._guard_timer(timer_before, callbacks_before, recover_reused=recover_reused)
+        if self.requested:
+            self.superseded()
+        return result
+
+    def _run_deferred(self, operation, *args, **kwargs):
+        try:
+            if self.superseded():
+                if self._handed_off:
                     self.cancel()
-                else:
-                    self.superseded()
+                return None
+            result = self._run_native(operation, *args, **kwargs)
+            if not self._handed_off or self._can_wait_for_restore():
+                return result
+        except Exception as error:
+            log_event('playback', 'The deferred service tune failed', error)
+            result = None
+        self._finish_handoff()
+        return result
 
     def _track_deferred(self, before):
         for (attribute, timer, dispatcher), previous in zip(_DEFERRED_PLAY, before):
@@ -242,32 +308,110 @@ class NativeTuneRetry:
             prior = self._deferred.get(attribute)
             if prior is not None:
                 prior.detach()
-            self._deferred[attribute] = _DeferredPlay(
+            pending = _DeferredPlay(
                 self, attribute, payload, getattr(self.navigation, timer, None),
                 getattr(self.navigation, dispatcher, None))
+            self._deferred[attribute] = pending
+            pending.guard()
 
     @property
     def deferred_play(self):
         return any(pending.active() for pending in self._deferred.values())
 
-    def _has_pending(self):
+    def _has_pending(self, *, wrapped_only=False):
         if any(pending.active() and pending.timer is not None
+               and (not wrapped_only or pending.wrapped)
                and _call(pending.timer, 'isActive') not in (False, 0)
                for pending in self._deferred.values()):
             return True
         for timer, opaque in self._timers.values():
             if _call(timer, 'isActive') in (False, 0):
                 continue
-            if opaque or any(isinstance(callback, _GuardedRetry) and callback.owner is self
-                             for callback in _timer_callbacks(timer) or ()):
+            if opaque and not wrapped_only:
                 return True
+            callbacks = _timer_callbacks(timer)
+            if callbacks is None:
+                if not wrapped_only:
+                    return True
+                continue
+            try:
+                for index in range(len(callbacks)):
+                    callback = callbacks[index]
+                    if isinstance(callback, _GuardedRetry) and callback.owner is self:
+                        return True
+            except _NATIVE_ERRORS:
+                if not wrapped_only:
+                    return True
         return False
 
-    def handoff(self):
-        """Leave a queued restore with Navigation and keep its ownership guard."""
-        if self.requested and self._has_pending() and not self.superseded():
-            self._handed_off = True
+    def _start_restore_watch(self):
+        if self._restore_timer is not None:
             return True
+        if eTimer is None:
+            return False
+        try:
+            self._restore_timer = eTimer()
+            self._restore_connection = connect_timer(self._restore_timer, self._check_restore)
+            self._restore_deadline = time.monotonic() + _LIVE_RESTORE_TIMEOUT
+            # Retain the timer after the closing screen has been destroyed.
+            _LIVE_RESTORE_WATCHES[id(self.navigation)] = self
+            if start_timer(self._restore_timer, LIVE_STARTUP_POLL_MS):
+                return True
+        except _NATIVE_ERRORS as error:
+            log_event('playback', 'Could not watch the deferred service restore', error)
+        self._stop_restore_watch()
+        return False
+
+    def _stop_restore_watch(self):
+        timer, self._restore_timer = self._restore_timer, None
+        if timer is None:
+            return
+        slot = id(self.navigation)
+        if _LIVE_RESTORE_WATCHES.get(slot) is self:
+            _LIVE_RESTORE_WATCHES.pop(slot, None)
+        stop_timer(timer)
+        _call(self._restore_connection, 'disconnect')
+        self._restore_connection = None
+        _call(_timer_callbacks(timer), 'clear')
+
+    def _check_restore(self):
+        if self._restore_timer is None:
+            return
+        try:
+            if self.superseded():
+                self.cancel()
+                return
+            # An opaque native callback may rearm Navigation's timer itself.
+            if (time.monotonic() < self._restore_deadline
+                    and (self._has_pending() or navigation_pending_reference(self.navigation) is not None
+                         or _call(self._timer(), 'isActive'))
+                    and start_timer(self._restore_timer, LIVE_STARTUP_POLL_MS)):
+                return
+        except _NATIVE_ERRORS as error:
+            log_event('playback', 'Could not verify the deferred service restore', error)
+        self._finish_handoff()
+
+    def _can_wait_for_restore(self):
+        return self._has_pending() and (self._on_restore_complete is None
+                                       or self._has_pending(wrapped_only=True)
+                                       or self._start_restore_watch())
+
+    def _finish_handoff(self):
+        on_complete = self._on_restore_complete
+        self.cancel()
+        if on_complete is not None:
+            try:
+                on_complete()
+            except _NATIVE_ERRORS as error:
+                log_event('playback', 'Could not finish the deferred service restore', error)
+
+    def handoff(self, on_complete=None):
+        """Leave a queued restore with Navigation and keep its ownership guard."""
+        if self.requested and not self.superseded():
+            self._on_restore_complete = on_complete
+            if self._can_wait_for_restore():
+                self._handed_off = True
+                return True
         self.cancel()
         return False
 
@@ -289,75 +433,160 @@ class NativeTuneRetry:
         # Tools.BoundFunction exposes fnc/args; partial uses func/args.
         if isinstance(callback, _GuardedRetry):
             return callback.owner is self
-        action = getattr(callback, 'fnc', None) or getattr(callback, 'func', None)
-        args = getattr(callback, 'args', ())
-        return bool(action == getattr(self.navigation, 'playService', None)
-                    and args and _same_reference(args[0], self.reference))
+        return _same_reference(_retry_callback_reference(self.navigation, callback), self.reference)
 
-    def _guard_timer(self, before, previous):
+    def _callbacks_for_other_references(self, callbacks):
+        """Check prior ownership by index when copying the list is unavailable."""
+        try:
+            if callbacks:
+                for index in range(len(callbacks)):
+                    reference = _retry_callback_reference(self.navigation, callbacks[index])
+                    if reference is None or _same_reference(reference, self.reference):
+                        return False
+                return True
+        except _NATIVE_ERRORS:
+            pass
+        return False
+
+    def _guard_timer(self, before, previous, *, recover_reused=False):
         timer = self._timer()
-        callbacks = _timer_callbacks(timer)
-        existing = tuple(callbacks or ())
-        if timer is None or (timer is before and existing == previous):
+        if timer is None:
             return
-        for index, callback in enumerate(existing):
-            if isinstance(callback, _GuardedRetry) or (timer is before and callback in previous):
+        unobserved_rearm = timer is before and previous is None
+        if unobserved_rearm:
+            if not recover_reused or _call(timer, 'isActive') in (False, 0):
+                return
+            # Keep observing a reused timer even if no callback can be identified.
+            self._timers[id(timer)] = (timer, True)
+        callbacks = _timer_callbacks(timer)
+        for index in range(len(callbacks) if callbacks is not None else 0):
+            callback = callbacks[index]
+            if isinstance(callback, _GuardedRetry) or (timer is before and previous is not None and callback in previous):
                 continue
-            if self._matches(callback) or getattr(callback, 'args', None) is None:
-                callbacks[index] = _GuardedRetry(self, callback)
-                self._timers[id(timer)] = (timer, False)
-        if not existing and timer is not before:
+            if self._matches(callback) or (not unobserved_rearm and getattr(callback, 'args', None) is None):
+                try:
+                    self._timers[id(timer)] = (timer, False)
+                    callbacks[index] = _GuardedRetry(self, callback)
+                except _NATIVE_ERRORS:
+                    # A failed wrapper must not leave this tune armed after EXIT.
+                    try:
+                        del callbacks[index]
+                    except _NATIVE_ERRORS:
+                        if len(callbacks) == 1:
+                            stop_timer(timer)
+                    else:
+                        if not callbacks:
+                            stop_timer(timer)
+                    raise
+        if not callbacks and timer is not before:
             self._timers[id(timer)] = (timer, True)
 
     def _cancel_timer(self, timer, opaque):
         callbacks = _timer_callbacks(timer)
-        existing = tuple(callbacks or ())
-        matching = [callback for callback in existing if isinstance(callback, _GuardedRetry)
-                    and callback.owner is self]
-        if opaque and not existing:
-            stop_timer(timer)
-        if matching:
-            if len(matching) == len(existing):
+        try:
+            if not callbacks:
+                if opaque:
+                    stop_timer(timer)
+                return
+            owned_only = True
+            # Remove only this tune's callbacks without allocating a copy at EXIT.
+            for index in range(len(callbacks) - 1, -1, -1):
+                callback = callbacks[index]
+                if not isinstance(callback, _GuardedRetry) or callback.owner is not self:
+                    owned_only = False
+                    continue
+                callback.owner = callback.callback = None
+                try:
+                    del callbacks[index]
+                except _NATIVE_ERRORS:
+                    pass
+            if owned_only:
                 stop_timer(timer)
-            for callback in matching:
-                if callback in callbacks:
-                    callbacks.remove(callback)
+        except _NATIVE_ERRORS:
+            pass
 
     def cancel(self):
         if not self.requested:
             return
-        restore_metadata = (self.deferred_play and self._original_references and not self.superseded()
-                            and _call(self.navigation, 'getCurrentService') is self._original_service)
+        try:
+            restore_metadata = (self.deferred_play and self._original_references and not self.superseded()
+                                and _call(self.navigation, 'getCurrentService') is self._original_service)
+        except _NATIVE_ERRORS:
+            restore_metadata = False
         self.requested = False
-        for pending in self._deferred.values():
-            pending.cancel()
-        self._deferred.clear()
-        for timer, opaque in self._timers.values():
-            self._cancel_timer(timer, opaque)
-        self._timers.clear()
-        if restore_metadata:
-            # OpenViX publishes the new reference before stopping the old
-            # decoder. Undo the early assignment if that play was cancelled.
-            for attribute, original in self._original_references:
-                if _same_reference(getattr(self.navigation, attribute, None), self.reference):
-                    setattr(self.navigation, attribute, original)
-        self._original_service = None
-        self._original_references = ()
-        self._handed_off = False
+        self._on_restore_complete = None
+        try:
+            self._stop_restore_watch()
+            for pending in self._deferred.values():
+                pending.cancel()
+            for timer, opaque in self._timers.values():
+                self._cancel_timer(timer, opaque)
+            if restore_metadata:
+                # OpenViX publishes the new reference before stopping the old
+                # decoder. Undo the early assignment if that play was cancelled.
+                for attribute, original in self._original_references:
+                    if _same_reference(getattr(self.navigation, attribute, None), self.reference):
+                        setattr(self.navigation, attribute, original)
+        except _NATIVE_ERRORS:
+            pass
+        finally:
+            self._deferred.clear()
+            self._timers.clear()
+            self._original_service = None
+            self._original_references = ()
+            self._handed_off = False
 
 
-def restore_live_navigation(navigation, reference, play):
-    """Restore once from a closing screen without requiring its UI timer."""
-    if navigation_pending_reference(navigation) is not None or navigation_is_playing(navigation, reference):
-        return True
-    retry = NativeTuneRetry(navigation, reference)
-    try:
-        retry.play(play)
-    except Exception:
-        retry.cancel()
-        raise
-    return (retry.handoff() or navigation_is_playing(navigation, reference)
-            or navigation_matches(navigation, reference, include_original=False) is True)
+def restore_live_navigation(navigation, reference, play, *, require_service=False, on_deferred_failure=None):
+    """Restore playback without depending on the closing screen or its timer."""
+    def restore(retry_deferred):
+        watch = _LIVE_RESTORE_WATCHES.get(id(navigation)) if require_service else None
+        if watch is not None:
+            if not watch.superseded():
+                return True
+            watch.cancel()
+        if (navigation_pending_reference(navigation) is not None
+                or navigation_is_playing(navigation, reference, include_original=not require_service)):
+            return True
+        previous = navigation_reference(navigation, include_original=False) if require_service else None
+        if require_service and navigation_matches(navigation, reference, include_original=False) is True:
+            try:
+                # Images can reject tuning the same reference before checking its decoder.
+                if not navigation.getCurrentService():
+                    navigation.stopService()
+            except _NATIVE_ERRORS as error:
+                log_event('playback', 'Could not clear a stale service before restoring', error)
+        def complete():
+            if (navigation_taken_over(navigation, reference, previous, include_original=False)
+                    or navigation_is_playing(navigation, reference, include_original=False)):
+                return
+            if retry_deferred:
+                try:
+                    if restore(False):
+                        return
+                except Exception as error:
+                    log_event('playback', 'Could not retry the deferred service restore', error)
+            if on_deferred_failure is not None:
+                on_deferred_failure()
+
+        retry = NativeTuneRetry(navigation, reference)
+        try:
+            retry.play(play)
+            was_pending = require_service and retry._has_pending()
+            handed_off = retry.handoff(complete if require_service else None)
+        except Exception:
+            retry.cancel()
+            raise
+        if handed_off or navigation_is_playing(navigation, reference, include_original=not require_service):
+            return True
+        if was_pending and retry_deferred:
+            # An image with hidden callbacks may also fail to arm our observer.
+            if navigation_taken_over(navigation, reference, previous, include_original=False):
+                return True
+            return restore(False)
+        return not require_service and navigation_matches(navigation, reference, include_original=False) is True
+
+    return restore(True)
 
 
 def _clock_progress(previous, current):
@@ -404,29 +633,76 @@ class LiveTuneCheck:
     """Sample startup only. A completed check owns no listener or timer."""
 
     def __init__(self, navigation, reference, information, *, snapshot=None, clock=None,
-                 preview_service_type=None):
+                 preview_service_type=None, require_media=False):
         self.navigation = navigation
         self.reference = reference
         self.information = information
         self.snapshot = snapshot or _startup_snapshot
         self.clock = clock or time.monotonic
         self.preview_service_type = preview_service_type
-        self.deadline = self.clock() + LIVE_STARTUP_TIMEOUT
+        self.require_media = require_media
+        started_at = self.clock()
+        self.deadline = started_at + LIVE_STARTUP_TIMEOUT
+        self._position_sample_at = started_at + _PREVIEW_POSITION_DELAY
+        self._decoder_sample_at = self._position_sample_at + _FRAME_COUNTER_GRACE
+        self._previous_decoder_clock = None
         self.retry = NativeTuneRetry(navigation, reference)
         self.previous_service = None
         self.previous = None
         self._service_clock_samples = {}
+        self._video_measurement_seen = False
         self.frame_sample_since = None
         self.video_steps = {}
         self.audio_steps = self.position_steps = 0
+        self._failure_events = set()
+        self._events = None
+        self._failed = False
+        if self.require_media:
+            self.deadline += LIVE_SERVICE_INFO_GRACE
+            self._watch_service_failure()
 
     def play(self, operation):
         if not navigation_is_playing(self.navigation, self.reference):
             self.previous_service = _call(self.navigation, 'getCurrentService')
+            if self.require_media:
+                pts = self._decoder_pts()
+                if pts:
+                    self._previous_decoder_clock = (pts, self.clock())
         return self.retry.play(operation)
 
     def cancel(self):
+        events, self._events = self._events, None
+        if events is not None:
+            try:
+                events.remove(self._on_service_event)
+            except _NATIVE_ERRORS:
+                pass
         self.retry.cancel()
+
+    def _watch_service_failure(self):
+        for name in ('evTuneFailed', 'evEOF'):
+            value = getattr(iPlayableService, name, None)
+            if isinstance(value, int):
+                self._failure_events.add(value)
+        user_event = getattr(iPlayableService, 'evUser', None)
+        if self.preview_service_type in (5001, 5002) and isinstance(user_event, int):
+            self._failure_events.add(user_event + 12)
+        if self._failure_events:
+            events = getattr(self.navigation, 'event', None)
+            try:
+                events.append(self._on_service_event)
+            except _NATIVE_ERRORS:
+                return
+            self._events = events
+
+    def _on_service_event(self, event):
+        if (self._events is None or event not in self._failure_events or self.retry.deferred_play
+                or navigation_matches(self.navigation, self.reference, include_original=False) is not True):
+            return
+        service = _call(self.navigation, 'getCurrentService')
+        if service is not None and service is not self.previous_service:
+            # Let the screen's timer handle the failure outside native event dispatch.
+            self._failed = True
 
     def superseded(self):
         if self.retry.requested:
@@ -446,38 +722,130 @@ class LiveTuneCheck:
             return isinstance(tracks, int) and tracks > 0
         return False
 
-    def _service_clock_advancing(self, name, pts, now):
+    def _service_clock_advancing(self, name, pts, now, max_gap=_VIDEO_CLOCK_GAP):
         sample = self._service_clock_samples.get(name)
         steps = 0
         if sample is not None:
             previous, sampled_at, previous_steps = sample
-            if now - sampled_at <= _VIDEO_CLOCK_GAP and _clock_progress(previous, pts):
-                steps = previous_steps + 1
+            if now - sampled_at <= max_gap:
+                if pts is not None and pts == previous:
+                    return False
+                if _clock_progress(previous, pts):
+                    steps = previous_steps + 1
         self._service_clock_samples[name] = (pts, now, steps)
         return steps >= 2
 
     def _service_video_advancing(self, now):
         # Some images expose the video-plane clock before service metadata.
-        # Read procfs only, leaving the DVB decoder device to the player.
+        # Try procfs first so normal startup does not need a decoder handle.
         try:
             pts = _read_proc_pts('/proc/stb/vmpeg/0/pts')
         except _NATIVE_ERRORS:
             pts = None
+        if pts:
+            self._video_measurement_seen = True
         return self._service_clock_advancing('video', pts, now)
 
-    def poll(self, force=False, *, verify_video=True):
+    @staticmethod
+    def _decoder_pts():
+        try:
+            return _read_dvb_video_pts()
+        except _NATIVE_ERRORS:
+            return None
+
+    def _poll_decoder_media(self, service, now, allow_unverified_preview):
+        if now < self._decoder_sample_at:
+            return None
+        self._decoder_sample_at = now + _DECODER_SAMPLE_INTERVAL
+        try:
+            frames = _read_displayed_frames()
+        except _NATIVE_ERRORS:
+            frames = None
+        if frames:
+            self._video_measurement_seen = True
+        if self._service_clock_advancing('displayed_frames', frames, now):
+            return True
+        if self._video_measurement_seen:
+            return None
+
+        pts = self._decoder_pts()
+        advancing = self._service_clock_advancing('decoder_pts', pts, now)
+        ready = self._service_media_ready(service)
+        previous_clock = self._previous_decoder_clock
+        if advancing:
+            if previous_clock is not None:
+                previous_pts, sampled_at = previous_clock
+                predicted = previous_pts + int((now - sampled_at) * 90000)
+                difference = ((pts - predicted + (1 << 32)) & _PTS_MASK) - (1 << 32)
+                if abs(difference) > _PREVIOUS_CLOCK_TOLERANCE:
+                    # The old decoder clock can keep advancing under a black
+                    # picture. A new clock plus valid decoder geometry is
+                    # also usable when ServiceApp omits dimensions.
+                    if ready or read_resolution(service, self.information):
+                        return LIVE_DECODER_RUNNING
+                elif (ready and self._service_clock_advancing(
+                        'position', _play_position(service), now, _POSITION_CLOCK_GAP)):
+                    return LIVE_DECODER_RUNNING
+            elif ready:
+                return LIVE_DECODER_RUNNING
+        if (allow_unverified_preview and frames is None and not pts and ready
+                and self._service_clock_advancing('position', _play_position(service), now, _POSITION_CLOCK_GAP)):
+            return LIVE_VIDEO_UNVERIFIED
+        return None
+
+    def _poll_required_media(self, service, now, expired, allow_unverified_preview):
+        # A fresh service may expose its stream info before its clocks. A service
+        # adopted from fullscreen can still carry metadata from its last picture.
+        if now < self._position_sample_at and not expired:
+            return None
+        if self._service_video_advancing(now):
+            return True
+        info = _call(service, 'info')
+        if _radio(self.reference, info, self.information):
+            if self._service_clock_advancing('position', _play_position(service), now, _POSITION_CLOCK_GAP):
+                return LIVE_VIDEO_UNVERIFIED
+            try:
+                pts = _read_proc_pts('/proc/stb/audio/0/pts')
+            except _NATIVE_ERRORS:
+                pts = None
+            if self._service_clock_advancing('audio', pts, now):
+                return LIVE_VIDEO_UNVERIFIED
+        else:
+            started = self._poll_decoder_media(service, now, allow_unverified_preview)
+            if started is not None:
+                return started
+        if expired:
+            log_event('playback', 'Live media confirmation expired decoder_samples={} position_samples={} video_counter={}'.format(
+                self._service_clock_samples.get('decoder_pts', (None, None, 0))[2],
+                self._service_clock_samples.get('position', (None, None, 0))[2],
+                self._video_measurement_seen))
+        return False if expired else None
+
+    def poll(self, force=False, *, verify_video=True, allow_unverified_preview=False, allow_late_media=False):
         """Report observed media, legacy playback, a timeout, or a pending tune."""
         now = self.clock()
-        expired = force or now >= self.deadline
+        expired = not allow_late_media and (force or now >= self.deadline)
+        if self._failed and not allow_late_media:
+            log_event('playback', 'Native playback reported a startup failure')
+            return False
         service = _call(self.navigation, 'getCurrentService')
+        matches = navigation_matches(self.navigation, self.reference, include_original=not self.require_media)
         if (not service or service is self.previous_service or self.retry.deferred_play
-                or navigation_matches(self.navigation, self.reference) is False):
+                or matches is False or (self.require_media and matches is not True)):
+            if expired and self.require_media:
+                log_event('playback', 'Live service did not become current active={} matches={} previous={} deferred={}'.format(
+                    bool(service), matches, service is not None and service is self.previous_service,
+                    self.retry.deferred_play))
             self.previous = None
             self._service_clock_samples.clear()
+            self._video_measurement_seen = False
             self.frame_sample_since = None
             self.video_steps.clear()
             self.audio_steps = self.position_steps = 0
             return False if expired else None
+        if self.require_media:
+            self.previous_service = None
+            return self._poll_required_media(service, now, expired, allow_unverified_preview)
         if not verify_video:
             # A fullscreen player can show its own buffering. Only the Mini
             # TV overlay needs to wait for evidence before exposing the plane.

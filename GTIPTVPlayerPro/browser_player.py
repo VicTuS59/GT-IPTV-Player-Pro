@@ -21,7 +21,7 @@ try:
     from enigma import iPlayableService as _PlayableServiceEvents
 except ImportError:
     _PlayableServiceEvents = None
-from .source_loader import SourceLoader, stop_timer
+from .source_loader import SourceLoader, start_timer, stop_timer
 from .front_panel import (GTPlayerFrontPanelSummary, front_panel_size as _front_panel_size,
                           front_panel_layout as _front_panel_layout, front_panel_skin as _front_panel_skin)
 from .artwork_file import artwork_path
@@ -32,7 +32,7 @@ from .live_recovery import media_snapshot as _decoder_media_snapshot
 from .live_recovery import video_decoder_clock
 from .live_startup import (
     LIVE_STARTUP_POLL_MS, LIVE_VIDEO_UNVERIFIED, LiveTuneCheck,
-    navigation_is_playing, navigation_matches, navigation_reference, navigation_taken_over,
+    navigation_is_playing, navigation_matches, navigation_pending_reference, navigation_reference, navigation_taken_over,
     restore_live_navigation,
 )
 from .live_zero import LiveZeroKey
@@ -68,7 +68,7 @@ from .download_guard import cancel_pending as _cancel_download_pending
 from .downloads import DownloadError as _DownloadError
 from .browser_common import ARCHIVE_DECODER_RELEASE_MS, ARCHIVE_DECODER_TRANSITION_TICKS, ARCHIVE_PORTAL_KEEPALIVE_SECONDS, ARCHIVE_PORTAL_REQUEST_SECONDS, ARCHIVE_POSITION_NEAR_ZERO_TICKS, ARCHIVE_PROVIDER_RETRY_SECONDS, ARCHIVE_STARTUP_ACQUIRE_SECONDS, ARCHIVE_STARTUP_OVERALL_SECONDS, ARCHIVE_STARTUP_SAMPLE_MS, ARCHIVE_STARTUP_SECONDS, ARCHIVE_STARTUP_SETTLE_SECONDS, BLUE_LONG_REPEAT_SUPPRESS_SECONDS, BLUE_LONG_SHORT_SUPPRESS_SECONDS, CHANNEL_KEY_DUPLICATE_GUARD_MS, CHANNEL_LINK_POLL_MS, CHANNEL_LINK_TIMEOUT_SECONDS, CHANNEL_SWITCH_DEBOUNCE_MS, DIRECTION_HOLD_MS, LIVE_DETAIL_EMPTY_RETRY_SECONDS, LIVE_EPG_CACHE_MAX_ENTRIES, LIVE_EPG_FETCH_LIMIT, LIVE_FULLSCREEN_RESULT_KIND, LIVE_INFO_EPG_TIMEOUT_SECONDS, LIVE_INFO_FALLBACK_MS, LIVE_INFO_METADATA_INITIAL_DELAY_MS, LIVE_INFO_POLL_MS, LIVE_INFO_READY_MIN_SAMPLES, LIVE_INFO_SETTLE_MS, LIVE_METADATA_INITIAL_DELAY_MS, LIVE_METADATA_MAX_SAMPLES, LIVE_METADATA_RETRY_DELAY_MS, LIVE_PICON_DOWNLOAD_TIMEOUT, LIVE_RECONNECT_RELEASE_DELAY_MS, MAX_AUDIO_TRACKS, RESUME_4097_STABLE_SAMPLES, RESUME_INITIAL_DELAY_MS, RESUME_LENGTH_STABILITY_TOLERANCE_SECONDS, RESUME_MAX_ATTEMPTS, RESUME_RETRY_DELAY_MS, SEEK_ASYNC_VERIFY_TIMEOUT_SECONDS, SEEK_STARTUP_GRACE_SECONDS, SEEK_VERIFY_DELAY_MS, SEEK_VERIFY_MAX_CHECKS, STALKER_LIVE_EPG_QUIET_MS, SUBTITLE_AUTO_MATCH_DELAY_MS, SUBTITLE_MESSAGE_TIMEOUT_SECONDS, VIDEO_CODECS, WEATHER_ICON_DIR, WORKER_LIST_TIMEOUT_SECONDS, WORKER_PLAYBACK_LINK_TIMEOUT_SECONDS, WORKER_POSTER_TIMEOUT_SECONDS, WORKER_WEATHER_TIMEOUT_SECONDS, _ARCHIVE_PTS_MASK, _ARCHIVE_PTS_MODULO, _ARCHIVE_RETRY_PENDING, _FavoriteSupport, _WorkerCancelled, _WorkerToken, _bounded_client_call, _cached_picon_path, _cancel_worker_token, _connect_timer, _debug, _debug_identifier, _desktop_size, _disable_live_window_animation, _download_client_image, _epg_event_starts_in_future, _is_stalker_client, _load_live_picon_path, _load_shared_live_epg, _normalise_video_codec, _picon_cache_path, _picon_failure_active, _read_proc_number, _read_proc_text, _live_picon_path_is_current, _live_picon_url, _scale, _trace_fullscreen_osd, _valid_live_picon_file
 from .browser_live import _LiveStartupRecoverySupport, _notify_live_restore_failure
-from .browser_common import _picon_failure_remaining, _discard_invalid_live_picon_cache, _start_browser_worker
+from .browser_common import _picon_failure_remaining, _discard_invalid_live_picon_cache, _is_m3u_client, _start_browser_worker
 from .live_picon_retry import LivePiconRetry, DOWNLOAD_TIMEOUT as LIVE_INFO_PICON_TIMEOUT, DOWNLOAD_BUDGET as LIVE_INFO_PICON_BUDGET
 from .vod_seek import CLASSIC_SEEK_KEYS, SeekKeyHold, VodSeekSupport
 
@@ -159,6 +159,13 @@ def reference_stream_url(reference):
         if value:
             return str(value)
     return ''
+
+def _is_dvb_service_reference(reference):
+    """Recognize a tuner service without confusing it with a type-1 stream."""
+    try:
+        return reference_service_type(reference, -1) == 1 and not reference_stream_url(reference)
+    except (AttributeError, OSError, RuntimeError, SystemError, TypeError, ValueError, MemoryError):
+        return False
 
 def _m3u_navigation_changed(navigation, reference=None):
     try:
@@ -1766,7 +1773,8 @@ class GTMinuteSeekScreen(Screen):
 
 class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _FavoriteSupport, Screen):
 
-    def __init__(self, session, reference, item, client=None, items=None, selected_index=0, keep_playing_on_exit=False, weather_settings_loader=None, weather_service=None, resume_store=None, resume_key_value='', start_position=0, live_snapshot=None, favorite_store=None, favorite_parent=None, favorite_keys=None, adopt_playing_service=False, old_reference_override=None, live_startup_recovery=None, playback_owner=None, archive_initial_playback=None, stream_diag_play_id='', stream_diag_started_at=0.0, web_return_player=None, live_hidden_category_ids=None, live_category_id='', live_list_context=None, live_source_categories=None, fullscreen_osd_trace=None, mhub_next_url=None, live_native_retry=None):
+    def __init__(self, session, reference, item, client=None, items=None, selected_index=0, keep_playing_on_exit=False, weather_settings_loader=None, weather_service=None, resume_store=None, resume_key_value='', start_position=0, live_snapshot=None, favorite_store=None, favorite_parent=None, favorite_keys=None, adopt_playing_service=False, old_reference_override=None, live_startup_recovery=None, playback_owner=None, archive_initial_playback=None, stream_diag_play_id='', stream_diag_started_at=0.0, web_return_player=None, live_hidden_category_ids=None, live_category_id='', live_list_context=None, live_source_categories=None, fullscreen_osd_trace=None, mhub_next_url=None, live_native_retry=None, failed_live_service_type=None,
+                 verify_preview_handoff=False, failed_live_tune_check=None):
         self.skin = prepared_skin(_player_skin)
         Screen.__init__(self, session)
         self._fullscreen_osd_trace = fullscreen_osd_trace
@@ -1788,6 +1796,11 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._init_favorite_support(favorite_store, favorite_keys)
         self.keep_playing_on_exit = bool(keep_playing_on_exit)
         self._adopt_playing_service = bool(adopt_playing_service)
+        self._verify_preview_handoff = bool(verify_preview_handoff)
+        self._initial_live_start_failed = failed_live_service_type is not None
+        self._initial_failed_live_tune = failed_live_tune_check
+        self._m3u_live_failure = ''
+        self._m3u_warning_check = None
         self._inherited_live_retry = live_native_retry
         self._old_reference_override = old_reference_override
         del live_startup_recovery
@@ -1941,7 +1954,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._resume_stable_length_samples = 0
         self._resume_saved = False
         self._episode_watcher = EpisodeCompletionWatcher(self, eof_event=getattr(_PlayableServiceEvents, 'evEOF', None))
-        self._active_live_service_type = reference_service_type(self.reference, 4097)
+        self._active_live_service_type = reference_service_type(self.reference, failed_live_service_type or 4097)
         self._live_reconnecting = False
         self._reconnect_generation = -1
         self._reconnect_link_pending = False
@@ -2059,7 +2072,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._clock_tick()
         self._render_player_weather_waiting()
         self._clear_player_progress()
-        if not (self._adopt_playing_service and self._is_live_item()):
+        if self._initial_live_start_failed or not (self._adopt_playing_service and self._is_live_item()):
             self._render_channel()
             if getattr(self.current_item, 'content_type', '') == 'live':
                 self._apply_live_snapshot()
@@ -2096,7 +2109,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         _disable_live_window_animation(self)
 
     def _live_patch_unlock_allowed(self):
-        return bool(not self._closed and self._is_live_item() and supports_live_patch(self.client) and (getattr(self.session, 'current_dialog', None) is self) and (getattr(self, '_web_suspended', None) is None))
+        return bool(not self._closed and self._is_live_item() and not getattr(self, '_m3u_live_failure', '')
+                    and supports_live_patch(self.client) and getattr(self.session, 'current_dialog', None) is self
+                    and getattr(self, '_web_suspended', None) is None)
 
     def _reset_live_patch_code(self):
         self._live_patch_code_timer.stop()
@@ -2413,11 +2428,13 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
     def _refresh_infobar_telemetry(self):
         """Sample receiver RX and local metadata only while the banner is visible."""
         timer = getattr(self, '_infobar_telemetry_timer', None)
+        if getattr(self, '_closed', True) is not False or getattr(self, '_closing', False):
+            stop_timer(timer)
+            return
         dialog = getattr(self, '_info_dialog', None)
         seek_panel = dialog.get('seek_panel') if dialog is not None else None
-        if self._closed or not self._info_visible or (not self._started) or (getattr(self, '_web_suspended', None) is not None) or (dialog is None) or getattr(seek_panel, 'visible', False):
-            if timer is not None:
-                timer.stop()
+        if not self._info_visible or (not self._started) or (getattr(self, '_web_suspended', None) is not None) or (dialog is None) or getattr(seek_panel, 'visible', False):
+            stop_timer(timer)
             sampler = getattr(self, '_network_rate_sampler', None)
             if sampler is not None:
                 sampler.reset()
@@ -2453,8 +2470,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._clock_tick()
         if self._is_live_item() and (not transitioning):
             self._render_live_snapshot_epg(now=time.time())
-        if timer is not None:
-            timer.start(1000, True)
+        start_timer(timer, 1000)
 
     def _live_snapshot_for_current_item(self):
         """Return only the list-prepared data belonging to the active channel."""
@@ -2577,10 +2593,18 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         url = _live_picon_url(self.client, self.current_item)
         delay = state.defer(time.monotonic(), _picon_failure_remaining(url) if url else 0.0)
         if delay is None:
-            self._picon_timer.stop()
+            stop_timer(self._picon_timer)
             return False
-        self._picon_timer.start(delay, True)
-        return True
+        return start_timer(self._picon_timer, delay)
+
+    def _close_player_picon_loader(self):
+        try:
+            loaders = getattr(self._info_dialog, '_gt_pixmap_loaders', None)
+            loader = loaders.pop('player-picon', None) if loaders is not None else None
+            if loader is not None:
+                loader.close()
+        except Exception:
+            pass
 
     def _live_picon_tick(self):
         if self._closed or not self._is_live_item() or self._live_transition_in_progress():
@@ -2589,26 +2613,19 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         now = time.monotonic()
         if state.phase == 'decode':
             remaining = state.decode_deadline - now
-            if remaining > 0:
-                self._picon_timer.start(max(1, int(round(remaining * 1000))), True)
+            if remaining > 0 and start_timer(self._picon_timer, max(1, int(round(remaining * 1000)))):
                 return
             # A native decoder which never calls back must not permanently
             # reserve this channel's logo. Reject any late completion first.
             self._picon_request_token += 1
-            loaders = getattr(self._info_dialog, '_gt_pixmap_loaders', {})
-            previous = loaders.pop('player-picon', None)
-            if previous is not None:
-                try:
-                    previous.close()
-                except Exception:
-                    pass
+            self._close_player_picon_loader()
             self._defer_live_picon()
             return
         if state.phase:
             return
         if now < state.retry_at:
             if state.retry_at < state.deadline:
-                self._picon_timer.start(max(1, int(round((state.retry_at - now) * 1000))), True)
+                start_timer(self._picon_timer, max(1, int(round((state.retry_at - now) * 1000))))
             return
         if not state.ready(now):
             return
@@ -2622,10 +2639,11 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             return
         self._live_info_queued_generation = self._generation
         elapsed_ms = max(0, int(round((now - self._live_play_started_at) * 1000)))
-        started = self._start_live_info_completion(force=elapsed_ms >= LIVE_INFO_FALLBACK_MS, picon_only=True)
+        started = self._start_live_info_completion(
+            force=_is_m3u_client(self.client) or elapsed_ms >= LIVE_INFO_FALLBACK_MS, picon_only=True)
         if not started and state.ready(time.monotonic()):
             # A bounded EPG worker may still own the metadata delivery slot.
-            self._picon_timer.start(100, True)
+            start_timer(self._picon_timer, 100)
 
     def _apply_live_snapshot_picon(self, snapshot=None):
         """Decode snapshot/cache artwork without creating a network request."""
@@ -2661,6 +2679,13 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self._live_snapshot_events = list(events or [])
         except TypeError:
             self._live_snapshot_events = []
+        if _is_m3u_client(self.client) and not self._snapshot_epg_window(self._live_snapshot_events):
+            peek = getattr(self.client, 'peek_epg', None)
+            if callable(peek):
+                try:
+                    self._live_snapshot_events = list(peek(self.current_item.stream_id, LIVE_EPG_FETCH_LIMIT) or [])
+                except (AttributeError, TypeError, ValueError, RuntimeError, OSError, MemoryError):
+                    self._live_snapshot_events = []
         self._render_live_snapshot_epg()
         forecast = self._weather_forecast
         if forecast is None:
@@ -2682,6 +2707,14 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         return bool(snapshot)
 
     def _live_info_loader(self):
+        if _is_m3u_client(self.client):
+            revision = getattr(self.client, 'epg_revision', None)
+            if callable(revision):
+                try:
+                    if revision() is None:
+                        return None
+                except (AttributeError, TypeError, RuntimeError, OSError, MemoryError):
+                    pass
         loader = getattr(self.client, 'load_epg', None)
         if callable(loader):
             return loader
@@ -2718,7 +2751,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         if self._live_info_queued_generation != self._generation:
             return False
         elapsed_ms = max(0, int(round((time.monotonic() - self._live_play_started_at) * 1000)))
-        delay_ms = max(10, LIVE_INFO_FALLBACK_MS - elapsed_ms)
+        # M3U guide lookups read the local XMLTV index. They and picon
+        # downloads can run once the selected service is ready.
+        delay_ms = 10 if _is_m3u_client(self.client) else max(10, LIVE_INFO_FALLBACK_MS - elapsed_ms)
         self._live_info_due_at = time.monotonic() + delay_ms / 1000.0
         return self._schedule_live_info_poll(delay_ms)
 
@@ -2870,7 +2905,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             client = getattr(self, 'client', None)
             if client is None or getattr(self, '_closed', True) is not False or not worker_token.active():
                 return
-            path = _load_live_picon_path(client, item, worker_token=worker_token, timeout=LIVE_INFO_PICON_TIMEOUT)
+            path = _load_live_picon_path(client, item, worker_token=worker_token,
+                                         timeout=LIVE_INFO_PICON_TIMEOUT, priority=True)
             self._publish_live_info_result(generation, stream_id, 'picon_path', path, worker_token)
         except _WorkerCancelled:
             pass
@@ -2924,7 +2960,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                 self._schedule_live_info_poll(max(10, int(round(remaining * 1000))))
                 return
             elapsed_ms = max(0, int(round((time.monotonic() - self._live_play_started_at) * 1000)))
-            self._start_live_info_completion(force=elapsed_ms >= LIVE_INFO_FALLBACK_MS)
+            self._start_live_info_completion(force=_is_m3u_client(self.client) or elapsed_ms >= LIVE_INFO_FALLBACK_MS)
             return
         generation = int(state.get('generation', -1))
         stream_id = str(state.get('stream_id', '') or '')
@@ -2975,7 +3011,10 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             return False
         try:
             if getattr(getattr(self, 'current_item', None), 'content_type', '') == 'live':
-                if not restore_live_navigation(navigation, self.old_reference, _play_service):
+                m3u = _is_m3u_client(self.client)
+                if not restore_live_navigation(navigation, self.old_reference, _play_service,
+                                                require_service=m3u,
+                                                on_deferred_failure=_notify_live_restore_failure if m3u else None):
                     return False
             else:
                 _play_service(navigation, self.old_reference)
@@ -3013,8 +3052,23 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self.old_reference = self._old_reference_override if self._adopt_playing_service else active_reference
         self._old_reference_restored = False
         if self._is_live_item() and self._adopt_playing_service:
+            if getattr(self, '_initial_live_start_failed', False):
+                self._initial_live_start_failed = False
+                failed_check = getattr(self, '_initial_failed_live_tune', None)
+                self._initial_failed_live_tune = None
+                self._started = True
+                self._generation += 1
+                self._leave_failed_live_playback(_('Could not open the stream.'))
+                self._start_m3u_warning_check(failed_check)
+                return
             if navigation_matches(navigation, self.reference) is not True:
                 self._cancel_inherited_live_retry()
+                if (_is_m3u_client(self.client)
+                        and not navigation_taken_over(navigation, self.reference, self.old_reference)):
+                    self._started = True
+                    self._generation += 1
+                    self._leave_failed_live_playback(_('Could not open the stream.'))
+                    return
                 if navigation_reference(navigation) is not None and navigation_matches(navigation, self.old_reference) is False:
                     self._old_reference_restored = True
                 self._exit_live_player(_('Could not open the stream.'))
@@ -3023,14 +3077,17 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self._started = True
             self._generation += 1
             self._player_stream_diag('handoff', 'outcome=accepted reason=preview-service')
+            verify_video = getattr(self, '_verify_preview_handoff', False)
             try:
                 self._confirm_live_tune(navigation, self.reference, self._reconnect_timer,
                                         lambda started: self._finish_initial_live_tune(
                                             navigation, 'preview-handoff', started),
-                                        verify_video=False)
+                                        verify_video=verify_video)
             except Exception as error:
                 log_event('playback', 'Could not verify the preview handoff', error)
                 self._finish_initial_live_tune(navigation, 'preview-handoff', False)
+            if verify_video:
+                self._show_live_startup_message()
             return
         if self._is_live_item():
             self._stop_live_auxiliary_timers()
@@ -3040,14 +3097,18 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self._active_live_service_type = reference_service_type(next_reference, 4097)
             self._started = True
             self._generation += 1
+            m3u = _is_m3u_client(self.client)
             try:
                 self._confirm_live_tune(navigation, next_reference, self._reconnect_timer,
                                         lambda started: self._finish_initial_live_tune(
                                             navigation, 'direct-screen-open', started),
-                                        play=self._play_subtitle_service, verify_video=False)
+                                        play=self._play_subtitle_service, verify_video=m3u)
             except Exception as error:
                 log_event('playback', 'Live initial service was rejected', error)
                 self._finish_initial_live_tune(navigation, 'direct-screen-open', False)
+                return
+            if m3u:
+                self._show_live_startup_message()
             return
         if self._is_archive_item():
             service_getter = getattr(navigation, 'getCurrentService', None)
@@ -3267,7 +3328,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         if recovery is not None:
             recovery.cancel()
 
-    def _after_zap(self, refresh_epg=False):
+    def _after_zap(self, refresh_epg=False, *, show_banner=True):
+        self._m3u_live_failure = ''
         self._take_seek_key()
         self._episode_watcher.arm()
         self._arm_resume_bookmark_guard()
@@ -3283,15 +3345,16 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         is_live = self._is_live_item()
         if is_live and refresh_epg and (str(getattr(self.client, 'source_type', 'xtream') or 'xtream').lower() in ('xtream', 'stalker')):
             self._live_info_epg_refresh_generation = self._generation
+        self._render_channel()
         if is_live:
             self._apply_live_snapshot()
-        self._render_channel()
         self._refresh_front_panel()
-        self._defer_live_metadata_once = is_live
-        try:
-            self._show_transition_info()
-        finally:
-            self._defer_live_metadata_once = False
+        if show_banner:
+            self._defer_live_metadata_once = is_live
+            try:
+                self._show_transition_info()
+            finally:
+                self._defer_live_metadata_once = False
         self._metadata_attempts = 0
         self._live_metadata_complete_generation = -1
         self._live_metadata_ready = {}
@@ -3300,6 +3363,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         if is_live:
             self._live_metadata_settle_pending = True
         metadata_delay = LIVE_INFO_METADATA_INITIAL_DELAY_MS if is_live else LIVE_METADATA_INITIAL_DELAY_MS
+        if is_live and _is_m3u_client(self.client):
+            metadata_delay = 150
         try:
             self._metadata_timer.start(metadata_delay, True)
         except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
@@ -3345,7 +3410,17 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
             log_event('playback', 'Could not update the transport banner', error)
 
+    def _show_live_startup_message(self):
+        if getattr(self, '_live_tune_check', None) is None:
+            return
+        try:
+            self._set_static_info_epg('epg_now', _('Please wait'))
+            self._show_transition_info()
+        except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
+            log_event('playback', 'Could not show the live startup message', error)
+
     def _stop_live_auxiliary_timers(self):
+        self._m3u_warning_check = None
         self._cancel_stalker_auto_recovery()
         stop_timer(getattr(self, '_infobar_telemetry_timer', None))
         for timer in (self._metadata_timer, self._live_info_timer, self._picon_timer):
@@ -3362,7 +3437,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
 
     def _live_transition_in_progress(self):
         """Return True while current_item/reference are intentionally stale."""
-        return bool(self._is_live_item() and (self._pending_channel_index is not None
+        return bool(self._is_live_item() and (getattr(self, '_m3u_live_failure', '') or self._pending_channel_index is not None
                     or self._pending_engine_reference is not None or self._live_reconnecting
                     or getattr(self, '_live_tune_check', None) is not None))
 
@@ -3432,7 +3507,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
 
     def _confirm_live_tune(self, navigation, reference, timer, finished, play=None, *, verify_video=True):
         generation = self._generation
-        check = LiveTuneCheck(navigation, reference, iServiceInformation)
+        require_media = verify_video and _is_m3u_client(self.client)
+        check = LiveTuneCheck(navigation, reference, iServiceInformation, require_media=require_media,
+                              preview_service_type=reference_service_type(reference, 4097) if require_media else None)
         inherited = getattr(self, '_inherited_live_retry', None)
         if play is None and inherited is not None:
             check.retry = inherited
@@ -3464,14 +3541,18 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         pending = getattr(self, '_live_tune_check', None)
         if pending is None or pending[0] is not timer:
             return False
-        _, generation, check, finished, verify_video = pending
-        if generation != self._generation:
+        timer, generation, check, finished, verify_video = pending
+        if (generation != self._generation
+                or (getattr(self, '_live_exit_pending', False) and _is_m3u_client(self.client))):
             self._cancel_live_tune_check(timer)
             return True
         if check.superseded():
             self._cancel_live_tune_check(timer)
             if getattr(self, '_live_exit_pending', False):
                 finished(True)
+            elif (_is_m3u_client(self.client) and not navigation_taken_over(
+                    check.navigation, check.reference, self.reference, self.old_reference, include_original=False)):
+                finished(False)
             else:
                 self._started = False
                 self._old_reference_restored = True
@@ -3486,7 +3567,54 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         if started is LIVE_VIDEO_UNVERIFIED:
             log_event('playback', 'Live service started without a readable video-plane clock')
         finished(bool(started))
+        if not started and generation == getattr(self, '_generation', None):
+            self._start_m3u_warning_check(check)
         return True
+
+    def _start_m3u_warning_check(self, check):
+        """Keep observing the same tune after reporting a slow or failed start."""
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False) or not getattr(self, '_m3u_live_failure', '')
+                or not getattr(check, 'require_media', False)):
+            return
+        try:
+            expected = self._reference_identity(check.reference)
+            if not expected or expected != self._reference_identity(self.reference):
+                return
+            self._m3u_warning_check = (self._generation, check)
+            if self._schedule_live_tune_check(self._metadata_timer, LIVE_METADATA_RETRY_DELAY_MS):
+                return
+        except (AttributeError, TypeError, ValueError, OverflowError, RuntimeError, OSError, SystemError, MemoryError) as error:
+            log_event('playback', 'Could not schedule late M3U playback check', error)
+        self._m3u_warning_check = None
+
+    def _poll_m3u_warning_check(self, generation, check):
+        if (getattr(self, '_closing', False) or getattr(self, '_live_exit_pending', False)
+                or getattr(self, '_web_suspended', None) is not None
+                or generation != self._generation or not self._m3u_live_failure
+                or self._pending_channel_index is not None or self._pending_engine_reference is not None
+                or self._live_reconnecting or getattr(self, '_live_tune_check', None) is not None):
+            self._m3u_warning_check = None
+            return
+        try:
+            navigation = getattr(self.session, 'nav', None)
+            expected = self._reference_identity(check.reference)
+            active = navigation_reference(navigation, include_original=False)
+            if (navigation is not check.navigation or not expected or expected != self._reference_identity(self.reference)
+                    or (active is not None and self._reference_identity(active) != expected)):
+                self._m3u_warning_check = None
+                return
+            if (active is not None and navigation_pending_reference(navigation) is None
+                    and check.poll(allow_late_media=True)):
+                self._m3u_warning_check = None
+                self._after_zap(show_banner=self._info_visible)
+                return
+        except (AttributeError, TypeError, ValueError, OverflowError, RuntimeError, OSError, SystemError, MemoryError) as error:
+            self._m3u_warning_check = None
+            log_event('playback', 'Could not verify late M3U playback', error)
+            return
+        if not self._schedule_live_tune_check(self._metadata_timer, LIVE_METADATA_RETRY_DELAY_MS):
+            self._m3u_warning_check = None
 
     def _cancel_live_tune_check(self, timer):
         pending = getattr(self, '_live_tune_check', None)
@@ -3705,6 +3833,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
 
     def _live_zero_is_active(self):
         return bool(getattr(self, '_closed', True) is False and not getattr(self, '_closing', False)
+                    and not getattr(self, '_live_exit_pending', False)
                     and self._started and self._is_live_item() and getattr(self.session, 'in_exec', True)
                     and getattr(self.session, 'current_dialog', None) is self
                     and getattr(self, '_web_suspended', None) is None)
@@ -4086,6 +4215,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             refresher = getattr(client, 'recover_live_playback_url', None)
         if not callable(refresher):
             refresher = getattr(client, 'refresh_playback_url', None)
+        if not callable(refresher) and self.reference is None and _is_m3u_client(client):
+            refresher = getattr(client, 'playback_url', None)
         if callable(refresher) and self.current_item is not None:
             with self._reconnect_link_lock:
                 self._reconnect_link_pending = True
@@ -4213,11 +4344,21 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                                     play=self._play_subtitle_service)
         except Exception as error:
             log_event('live_recovery', 'Live replay was rejected', error)
-            self._restore_after_live_restart(navigation)
+            self._finish_manual_tune(navigation, next_reference, False)
 
     def _finish_manual_tune(self, navigation, next_reference, started):
         if not started:
-            self._restore_after_live_restart(navigation)
+            if _is_m3u_client(self.client):
+                try:
+                    active = navigation_reference(navigation, include_original=False)
+                    if active is not None and self._reference_identity(active) == self._reference_identity(next_reference):
+                        # A renewed URL can still start after the confirmation timeout.
+                        self.reference = next_reference
+                except (AttributeError, TypeError, ValueError, RuntimeError, OSError, SystemError, MemoryError) as error:
+                    log_event('playback', 'Could not read the current M3U playback reference', error)
+                self._finish_live_restart(unavailable=True, previous_ready=False)
+            else:
+                self._restore_after_live_restart(navigation)
             return
         self.reference = next_reference
         self._active_live_service_type = reference_service_type(next_reference, 4097)
@@ -4241,7 +4382,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         if getattr(self, '_closed', True) is not False or getattr(self, '_closing', False):
             return
         navigation = getattr(self.session, 'nav', None)
-        if unavailable and (previous_ready is False or not self._live_service_available(navigation, self.reference)):
+        if unavailable and (previous_ready is False
+                            or (previous_ready is None and getattr(self, '_m3u_live_failure', ''))
+                            or not self._live_service_available(navigation, self.reference)):
             self._leave_failed_live_playback(_('Could not open the stream.'))
             return
         self._after_zap()
@@ -4270,7 +4413,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         title = getattr(self.current_item, 'name', self.title)
         self.title = str(title or 'GT IPTV')
         self._set_info_channel_name(self.title)
-        fallback_type = 4097 if getattr(self.current_item, 'content_type', '') == 'live' else 5002
+        fallback_type = self._active_live_service_type if self._is_live_item() else 5002
         self._info_dialog['engine'].setText(service_engine_label(reference_service_type(self.reference, fallback_type)))
         tracker = getattr(self, '_resolution_tracker', None)
         if tracker is not None:
@@ -4649,6 +4792,10 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             return
         if self._closed or not self._started:
             return
+        if getattr(self, '_m3u_live_failure', ''):
+            if not self._live_reconnecting:
+                self._restart_live_stream()
+            return
         previous = previous_live_channel_selection(self.client, self.current_item, resume_account_scope(self.client))
         if previous is None:
             _debug('live recall ignored reason=no-previous-channel')
@@ -4837,7 +4984,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             navigation = getattr(self.session, 'nav', None)
             active = self._live_navigation_identity(navigation)
             if (not self._is_live_item() or
-                    (active in (None, self._reference_identity(self.reference))
+                    (not getattr(self, '_m3u_live_failure', '')
+                     and active in (None, self._reference_identity(self.reference))
                      and self._live_service_available(navigation))):
                 self._pending_channel_index = None
                 stop_timer(self._channel_switch_timer)
@@ -4852,6 +5000,10 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._set_info_channel_name(next_item.name)
         self._set_static_info_epg('epg_now', _('Changing channel...'))
         self._set_static_info_epg('epg_next', '')
+        if _is_m3u_client(self.client):
+            self._set_info_chip('fps', '-- FPS')
+            self._set_info_chip('video_codec', '--')
+            self._set_info_chip('audio_codec', '--')
         self._clear_player_progress()
         self._show_transition_info()
         cached_ready = self._prepare_cached_channel_link(next_index, next_item)
@@ -4867,7 +5019,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self._channel_switch_failed()
 
     def _channel_switch_failed(self):
-        """Keep an active service or leave fullscreen when its decoder was released."""
+        """Keep an active service or report that the channel could not open."""
         self._pending_channel_index = None
         self._cancel_live_tune_check(self._channel_switch_timer)
         self._clear_channel_link_state()
@@ -4876,7 +5028,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             return
         message = _('Could not open the channel.')
         navigation = getattr(self.session, 'nav', None)
-        if self._is_live_item() and not self._live_service_available(navigation, self.reference):
+        if self._is_live_item() and (getattr(self, '_m3u_live_failure', '')
+                                     or not self._live_service_available(navigation, self.reference)):
             self._leave_failed_live_playback(message)
             return
         self._after_zap()
@@ -4885,6 +5038,23 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._show_transition_info()
 
     def _leave_failed_live_playback(self, message):
+        if _is_m3u_client(self.client):
+            if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                    or getattr(self, '_live_exit_pending', False)):
+                return
+            self._m3u_live_failure = message
+            try:
+                self._stop_live_auxiliary_timers()
+                self._set_static_info_channel_name(self.title)
+            except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
+                log_event('playback', 'Could not clear live playback details', error)
+            try:
+                self._set_static_info_epg('epg_now', message)
+                self._set_static_info_epg('epg_next', '0  {}'.format(_('Retry')))
+                self._show_transition_info()
+            except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
+                log_event('playback', 'Could not show the live playback warning', error)
+            return
         if self.keep_playing_on_exit:
             self._exit_live_player(message)
             return
@@ -5028,7 +5198,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                                         lambda started: self._finish_channel_tune(
                                             navigation, next_index, next_item, next_reference,
                                             channel_link_ready_at, started),
-                                        play=self._play_subtitle_service, verify_video=False)
+                                        play=self._play_subtitle_service, verify_video=_is_m3u_client(self.client))
                 return
             self._play_subtitle_service(navigation, next_reference)
         except Exception as error:
@@ -5044,8 +5214,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
     def _finish_channel_tune(self, navigation, next_index, next_item, next_reference, channel_link_ready_at, started):
         if not started:
             self._player_stream_diag('play-service', 'outcome=unavailable reason=channel-key')
-            self._channel_switch_failed()
-            return
+            if not _is_m3u_client(self.client) or self._live_service_available(navigation, self.reference):
+                self._channel_switch_failed()
+                return
         self._pending_channel_index = None
         key_to_link_ms = int(round((channel_link_ready_at - self._channel_key_accepted_at) * 1000)) if channel_link_ready_at > 0 and self._channel_key_accepted_at > 0 else 0
         key_to_play_ms = int(round((time.monotonic() - self._channel_key_accepted_at) * 1000)) if self._channel_key_accepted_at > 0 else 0
@@ -5053,6 +5224,12 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self.current_index = next_index
         self.current_item = next_item
         self.reference = next_reference
+        if not started:
+            # The failed tune displaced the old service. Keep the target
+            # selected so the 0 key retries it and EXIT can release it.
+            self.title = str(getattr(next_item, 'name', '') or self.title)
+            self._leave_failed_live_playback(_('Could not open the channel.'))
+            return
         if getattr(next_item, 'content_type', '') == 'live':
             remember_live_channel(self.client, next_item, resume_account_scope(self.client), category_id=None if live_channel_key(next_item) in getattr(self, '_live_recall_extra_keys', ()) else getattr(self, '_live_recall_category_id', None), context=None if live_channel_key(next_item) in getattr(self, '_live_recall_extra_keys', ()) else getattr(self, '_live_list_context', None))
             self._active_live_service_type = reference_service_type(next_reference, 4097)
@@ -5109,7 +5286,10 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             return
         timer = self._hide_timer
         stop_timer(timer)
-        if self._seeking or self._paused:
+        if self._seeking or self._paused or getattr(self, '_m3u_live_failure', ''):
+            return
+        if (_is_m3u_client(self.client) and (getattr(self, '_live_tune_check', None) is not None
+                                            or getattr(self, '_live_reconnecting', False))):
             return
         timeout = self._infobar_timeout
         if timeout:
@@ -5139,7 +5319,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                     if not self._closed and self._started and not self._picon_visible:
                         retry = self._live_picon_status()
                         if retry.phase == 'decode' or retry.can_wait(time.monotonic()):
-                            self._picon_timer.start(1, True)
+                            start_timer(self._picon_timer, 1)
         self._info_visible = True
         self._refresh_infobar_telemetry()
         self._set_subtitle_infobar_visible(True)
@@ -6745,6 +6925,10 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
     def _metadata_tick(self):
         if getattr(self, '_closed', True) is not False:
             return
+        warning_check = getattr(self, '_m3u_warning_check', None)
+        if warning_check is not None:
+            self._poll_m3u_warning_check(*warning_check)
+            return
         live_local_once = self._is_live_item()
         if live_local_once:
             self._live_metadata_settle_pending = False
@@ -6784,12 +6968,14 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         height = snapshot.get('height', 0) if snapshot else 0
         frame_rate = self._service_info_value(info, 'sFrameRate')
         video_type = self._service_info_value(info, 'sVideoType')
-        if frame_rate <= 0:
+        if not (1 <= frame_rate <= 240 or 1000 < frame_rate <= 240000):
             frame_rate = _read_proc_number('/proc/stb/vmpeg/0/framerate', 10)
+        fps = (frame_rate + 500) // 1000 if frame_rate > 1000 else frame_rate
+        if not 1 <= fps <= 240:
+            fps = 0
         if width > 0 and height > 0 and live_local_once:
             self._live_metadata_ready['resolution'] = True
-        if frame_rate > 0:
-            fps = int((frame_rate + 500) / 1000) if frame_rate > 1000 else frame_rate
+        if fps > 0:
             self._set_info_chip('fps', '{} FPS'.format(fps))
             if live_local_once:
                 self._live_metadata_ready['fps'] = True
@@ -6812,7 +6998,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         elif not live_local_once or not self._live_metadata_ready.get('audio'):
             self._set_info_chip('audio_codec', '--')
         if live_local_once:
-            decoder_sample_ready = bool(width > 0 and height > 0 and (frame_rate > 0 or video_codec != '--'))
+            decoder_sample_ready = bool(width > 0 and height > 0 and (fps > 0 or video_codec != '--'))
             if decoder_sample_ready:
                 self._live_info_ready_samples += 1
             else:
@@ -6821,11 +7007,11 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                 self._start_live_info_completion(force=False)
             metadata_incomplete = not all((self._live_metadata_ready.get(name, False) for name in ('resolution', 'fps', 'video', 'audio')))
         else:
-            metadata_incomplete = width <= 0 or height <= 0 or frame_rate <= 0 or (video_codec == '--') or (audio_codec == '--')
+            metadata_incomplete = width <= 0 or height <= 0 or fps <= 0 or (video_codec == '--') or (audio_codec == '--')
         if live_local_once:
             waiting_for_second_sample = bool(self._live_info_queued_generation == self._generation and self._live_info_ready_samples < LIVE_INFO_READY_MIN_SAMPLES)
             if (metadata_incomplete or waiting_for_second_sample) and self._metadata_attempts < LIVE_METADATA_MAX_SAMPLES:
-                self._metadata_timer.start(LIVE_METADATA_RETRY_DELAY_MS, True)
+                start_timer(self._metadata_timer, LIVE_METADATA_RETRY_DELAY_MS)
             elif not metadata_incomplete:
                 self._live_metadata_complete_generation = self._generation
             return
@@ -6878,20 +7064,16 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         # Invalidate callbacks before closing the old native decoder.
         self._picon_request_token += 1
         self._live_picon_retry = None
-        loaders = getattr(self._info_dialog, '_gt_pixmap_loaders', None)
-        if loaders is not None:
-            previous = loaders.pop('player-picon', None)
-            if previous is not None:
-                try:
-                    previous.close()
-                except Exception:
-                    pass
         self._picon_visible = False
         self._cached_picon_generation = -1
         self._picon_request_generation = -1
         _cancel_worker_token(self._picon_worker_token)
         self._picon_worker_token = None
-        self._picon_results = {}
+        try:
+            self._picon_results = {}
+        except MemoryError:
+            self._picon_results.clear()
+        self._close_player_picon_loader()
         self._sync_picon_visibility()
 
     def _sync_picon_visibility(self):
@@ -6995,24 +7177,32 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._apply_picon(self._generation, path)
 
     def _apply_picon(self, generation, path):
-        if generation != self._generation or not path:
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or generation != self._generation or not path):
             return
         if self._is_live_item() and (not _valid_live_picon_file(path)):
             return
         live = self._is_live_item()
         state = self._live_picon_status() if live else None
         if live:
-            if state.phase == 'decode' or not state.begin('decode', time.monotonic()):
+            now = time.monotonic()
+            if state.phase == 'decode' or not state.begin('decode', now):
                 return
             self._picon_request_token += 1
             self._picon_request_generation = generation
             self._cached_picon_generation = -1
-            self._picon_timer.start(max(1, int(round((state.decode_deadline - time.monotonic()) * 1000))), True)
+            delay = max(1, int(round((state.decode_deadline - now) * 1000)))
+            if not start_timer(self._picon_timer, delay):
+                # No decoder ran, so only the retry budget advances.
+                state.decode_attempts -= 1
+                self._defer_live_picon()
+                return
         request_token = self._picon_request_token
         completed = [False]
 
         def loaded(success):
             if (completed[0] or getattr(self, '_closed', True) is not False
+                    or getattr(self, '_closing', False)
                     or generation != self._generation or request_token != self._picon_request_token):
                 return
             completed[0] = True
@@ -7022,7 +7212,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                 if not success:
                     # After the alpha path and compatibility decoder both
                     # fail, remove only this URL's recognised disposable file.
-                    if state.decode_attempts == 2:
+                    if state.decode_attempts == 2 and path.lower().endswith(('.png', '.jpg', '.jpeg')):
                         url = _live_picon_url(self.client, self.current_item)
                         if url:
                             try:
@@ -7033,7 +7223,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                     return
                 state.succeeded()
                 self._cached_picon_generation = generation
-                self._picon_timer.stop()
+                stop_timer(self._picon_timer)
                 if self._info_visible:
                     self._start_info_hide_timer()
             self._picon_visible = bool(success)
@@ -7049,9 +7239,16 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
 
     def _live_navigation_taken_over(self):
         pending = getattr(self, '_live_tune_check', None)
+        navigation = getattr(self.session, 'nav', None)
+        if _is_m3u_client(self.client):
+            return self._started and navigation_taken_over(
+                navigation, self.reference, self.old_reference,
+                getattr(self, '_pending_engine_reference', None),
+                getattr(self, '_reconnect_pending_reference', None),
+                pending[2].reference if pending is not None else None,
+                include_original=False)
         if pending is not None:
             return pending[2].superseded()
-        navigation = getattr(self.session, 'nav', None)
         return self._started and navigation_taken_over(
             navigation, self.reference, getattr(self, '_pending_engine_reference', None),
             getattr(self, '_reconnect_pending_reference', None))
@@ -7153,8 +7350,16 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                 or getattr(self, '_live_exit_pending', False)):
             return
         self._live_exit_pending = True
+        if message is None:
+            message = getattr(self, '_m3u_live_failure', '') or None
         self._save_resume_position()
         navigation = getattr(self.session, 'nav', None)
+        playback_reference = self.reference
+        m3u = _is_m3u_client(self.client)
+        if m3u and self._started and not self._live_navigation_taken_over():
+            active_reference = navigation_reference(navigation, include_original=False)
+            if active_reference is not None:
+                playback_reference = active_reference
         web_return = getattr(self, '_web_return_player', None)
         keep_decoder = (navigation is not None and self.old_reference is not None
                         and not self._old_reference_restored and web_return is None)
@@ -7166,24 +7371,37 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         if self._old_reference_restored or self.old_reference is None:
             self._finish_live_exit(True, message)
             return
-        self._finish_live_exit(self._restore_old_service(navigation), message)
+        if (m3u and self.keep_playing_on_exit and getattr(self, '_m3u_live_failure', '')
+                and _is_dvb_service_reference(self.old_reference)):
+            self._close_live_list_player(message, playback_reference=playback_reference, restore_on_list_exit=True)
+            return
+        self._finish_live_exit(self._restore_old_service(navigation), message,
+                               playback_reference=playback_reference)
 
-    def _finish_live_exit(self, restored, message):
+    def _finish_live_exit(self, restored, message, *, playback_reference=None):
         if getattr(self, '_closed', True) is not False or getattr(self, '_closing', False):
             return
         self._old_reference_restored = restored
         if not restored:
             navigation = getattr(self.session, 'nav', None)
-            if (navigation_is_playing(navigation, self.reference)
-                    and not navigation_is_playing(navigation, self.old_reference)
-                    and not navigation_taken_over(navigation, self.reference)):
+            m3u = _is_m3u_client(self.client)
+            if m3u:
+                owns_decoder = (playback_reference is not None
+                                and navigation_matches(navigation, playback_reference, include_original=False) is True)
+            else:
+                owns_decoder = navigation_is_playing(navigation, self.reference)
+            if (owns_decoder and not navigation_is_playing(navigation, self.old_reference, include_original=not m3u)
+                    and not navigation_taken_over(navigation, playback_reference, include_original=not m3u)):
                 try:
                     navigation.stopService()
                     _m3u_navigation_changed(navigation)
                 except Exception as error:
                     log_event('playback', 'Could not release the live decoder after EXIT', error)
+            if (m3u and not self.keep_playing_on_exit and not navigation_taken_over(
+                    navigation, playback_reference, self.old_reference, include_original=False)):
+                restored = self._restore_old_service(navigation)
         if self.keep_playing_on_exit:
-            self._close_live_list_player(message)
+            self._close_live_list_player(message, playback_reference=playback_reference)
             return
         self.close()
         if not restored:
@@ -7202,13 +7420,18 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             cancel_startup = getattr(self, '_cancel_live_startup', None)
             if callable(cancel_startup):
                 cancel_startup()
-        return {'kind': LIVE_FULLSCREEN_RESULT_KIND, 'kept': bool(kept), 'released': bool(released) and (not kept), 'selected_index': self.current_index, 'reference': reference if kept else None, 'channel_item': self.current_item if kept else None, 'live_list_context': current_live_channel_context(self.client, self.current_item, resume_account_scope(self.client)) if kept else None, 'service_type': service_type, 'live_startup_recovery': recovery}
+        return {'kind': LIVE_FULLSCREEN_RESULT_KIND, 'kept': bool(kept), 'released': bool(released) and (not kept), 'selected_index': self.current_index, 'reference': reference if kept else None, 'channel_item': self.current_item if kept else None, 'live_list_context': current_live_channel_context(self.client, self.current_item, resume_account_scope(self.client)) if kept else None, 'service_type': service_type, 'live_startup_recovery': recovery,
+                'preview_ready': bool(kept and not getattr(self, '_m3u_live_failure', ''))}
 
-    def _close_live_list_player(self, message=None):
-        # The fullscreen player already tried to restore navigation. Returning
-        # the list to normal ownership must not submit the failed request again.
-        result = self._live_fullscreen_result(False, released=True)
-        if message is None and self.old_reference is not None and not self._old_reference_restored:
+    def _close_live_list_player(self, message=None, *, playback_reference=None, restore_on_list_exit=False):
+        needs_restore = self.old_reference is not None and not self._old_reference_restored
+        m3u_restore = needs_restore and _is_m3u_client(self.client)
+        result = self._live_fullscreen_result(False, released=not m3u_restore)
+        if m3u_restore:
+            result['preview_restore'] = (playback_reference, self.old_reference)
+            if restore_on_list_exit:
+                result['restore_on_list_exit'] = True
+        elif message is None and needs_restore:
             message = _('Could not open the channel.')
         if message:
             result['playback_error'] = message
@@ -7231,7 +7454,12 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self._exit_live_player()
             return
         opening = (getattr(self, '_live_tune_check', None) is not None
-                   or getattr(self, '_reconnect_decoder_released', False))
+                   or getattr(self, '_reconnect_decoder_released', False)
+                   or bool(getattr(self, '_m3u_live_failure', '')))
+        if opening and _is_m3u_client(self.client):
+            # Keep the in-flight reference available until EXIT checks ownership.
+            self._exit_live_player()
+            return
         self._live_zero_key.cancel()
         self._reset_live_reconnect()
         if self._pending_channel_index is not None:

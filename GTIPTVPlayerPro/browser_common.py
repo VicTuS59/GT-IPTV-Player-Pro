@@ -1245,7 +1245,7 @@ def _download_client_image(client, url, destination, timeout=None, token=None, p
     request_headers, user_agent = _provider_image_request_context(client, url)
     return _download_picon(url, destination, timeout=timeout, token=token, request_headers=request_headers, user_agent=user_agent, **{'priority': priority} if priority else {})
 
-def _load_live_picon_path(client, item, worker_token=None, timeout=None):
+def _load_live_picon_path(client, item, worker_token=None, timeout=None, priority=False):
     """Return one validated live logo using the shared bounded downloader."""
     if worker_token is not None:
         worker_token.check()
@@ -1261,7 +1261,9 @@ def _load_live_picon_path(client, item, worker_token=None, timeout=None):
             _mark_picon_failure(url)
             return ''
     try:
-        path = _download_client_image(client, url, _picon_cache_path(url), timeout=LIVE_PICON_DOWNLOAD_TIMEOUT if timeout is None else timeout, token=worker_token)
+        path = _download_client_image(client, url, _picon_cache_path(url),
+                                      timeout=LIVE_PICON_DOWNLOAD_TIMEOUT if timeout is None else timeout,
+                                      token=worker_token, priority=priority)
     except _WorkerCancelled:
         raise
     except Exception as error:

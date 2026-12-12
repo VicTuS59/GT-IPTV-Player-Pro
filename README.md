@@ -1,10 +1,10 @@
-# GT IPTV Player Pro 1.9.9-r0
+# GT IPTV Player Pro 2.0.0-r0
 
-- **Xtream and Stalker** movie and series searches can target one category, multiple categories, or the entire visible catalog.
-- Added optional **classic number-key skipping** for movies and series, using the image's configured skip intervals.
-- Press the **red button** in Live TV categories to return to **Manage Sources**. Improved channel startup, Mini TV, and InfoBar EPG.
-- Improved M3U playlist compatibility and clarified DNS error messages.
-- Improved stability at startup, during automatic account tests and artwork loading, and when pressing **EXIT**. Updated text for **43 device languages**.
+- Improved M3U channel startup, channel switching, and playback retries with the **0** button when using **5002**. If a stream fails to open, the player shows a warning and lets you try again.
+- When video starts after a delay, the warning clears, the **EPG** refreshes, and the **InfoBar** closes after the configured timeout.
+- Fixed switching between **Mini TV** and fullscreen and returning to satellite TV with **EXIT** from the channel list.
+- Improved channel logo loading and cancellation of pending tasks when closing a screen.
+- Verified all **43 device languages**.
 
 **mHub v2 sources**
 

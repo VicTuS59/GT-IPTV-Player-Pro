@@ -36,6 +36,26 @@ except ImportError:
     eTimer = None
 
 
+def _load_native_pixmap(path):
+    """Decode a pixmap without replacing a widget's last successful image."""
+    if LoadPixmap is not None:
+        try:
+            image = LoadPixmap(path, cached=False)
+            if image is not None:
+                return image
+        except Exception:
+            pass
+    try:
+        import enigma
+        extension = os.path.splitext(path)[1].lower()
+        names = {".png": "loadPNG", ".jpg": "loadJPG", ".jpeg": "loadJPG", ".svg": "loadSVG",
+                 ".gif": "loadGIF", ".webp": "loadWebP", ".bmp": "loadBMP"}
+        decoder = getattr(enigma, names.get(extension, ""), None) or getattr(enigma, "loadImage", None)
+        return decoder(path) if callable(decoder) else None
+    except Exception:
+        return None
+
+
 _BACKGROUND_CACHE = OrderedDict()
 _DECODE_INFLIGHT = {}
 _DECODE_RETIRED = []
@@ -656,23 +676,14 @@ class AsyncBackgroundLoader(object):
         try:
             if self.cover_ratio or self.stretch_to_widget:
                 instance.setScale(1)
-            if self.path.lower().endswith((".jpg", ".jpeg", ".png")):
-                if LoadPixmap is not None:
-                    pixmap = LoadPixmap(self.path, cached=False)
-                elif self.path.lower().endswith('.png'):
-                    from enigma import loadPNG
-                    pixmap = loadPNG(self.path)
-                else:
-                    from enigma import loadJPG
-                    pixmap = loadJPG(self.path)
-                if pixmap is None:
-                    raise RuntimeError("Image decode failed")
-                instance.setPixmap(pixmap)
-                if self._wallpaper_key is not None:
-                    size = pixmap.size()
-                    _cache_put(self._wallpaper_key, pixmap, size.width(), size.height())
-            else:
-                instance.setPixmapFromFile(self.path)
+            pixmap = _load_native_pixmap(self.path)
+            if pixmap is None:
+                self._notify(False)
+                return
+            instance.setPixmap(pixmap)
+            if self._wallpaper_key is not None:
+                size = pixmap.size()
+                _cache_put(self._wallpaper_key, pixmap, size.width(), size.height())
             if self.show_on_load:
                 self.screen[self.widget_name].show()
             self._notify(True)
@@ -957,25 +968,10 @@ class NativeAlphaPixmapLoader(object):
         key = self._cache_key if prescaled else self._source_cache_key
         pixmap = shared if shared is not None else _cache_get(key)
         if pixmap is None:
-            if LoadPixmap is not None:
-                # Disable Enigma2's separate filename cache: these pixels are
-                # accounted only in our existing, pressure-aware shared pool.
-                try:
-                    pixmap = LoadPixmap(path, cached=False)
-                except Exception:
-                    # Older image helpers omit GIF/WebP; retain the native
-                    # compatibility decoder for those original file formats.
-                    if prescaled:
-                        raise
-                    self._publish_file(path, prescaled)
-                    self._notify(True)
-                    return None
-            else:
-                self._publish_file(path, prescaled)
-                self._notify(True)
-                return None
+            pixmap = _load_native_pixmap(path)
             if pixmap is None:
-                raise RuntimeError('Native alpha decode failed')
+                self._notify(False)
+                return None
             try:
                 size = pixmap.size()
                 width, height = int(size.width()), int(size.height())
@@ -986,18 +982,6 @@ class NativeAlphaPixmapLoader(object):
         self._publish(pixmap, prescaled)
         self._notify(True)
         return pixmap
-
-    def _publish_file(self, path, prescaled):
-        if self.closed:
-            return
-        widget = self.screen[self.widget_name]
-        size = widget.instance.size()
-        if (int(size.width()), int(size.height())) != self._requested_size:
-            raise RuntimeError('Alpha target changed size')
-        widget.instance.setScale(0 if prescaled else 1)
-        widget.instance.setPixmapFromFile(path)
-        if self.show_on_load:
-            widget.show()
 
     def close(self, *, start_next=True):
         if self.closed:
