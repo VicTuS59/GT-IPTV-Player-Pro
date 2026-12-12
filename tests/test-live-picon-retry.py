@@ -5,17 +5,20 @@ from unittest.mock import Mock
 P=Path(__file__).resolve().parents[1]/'GTIPTVPlayerPro'
 common_tree=ast.parse((P/'browser_common.py').read_bytes())
 picon_url_methods=[node for node in common_tree.body if isinstance(node,ast.FunctionDef)
-                   and node.name in ('_live_picon_url','_live_picon_path_is_current','_start_browser_worker')]
+                   and node.name in ('_live_picon_url','_live_picon_path_is_current','_start_browser_worker','_is_m3u_client')]
 spec=importlib.util.spec_from_file_location('_live_picon_retry_policy',P/'live_picon_retry.py')
 policy=importlib.util.module_from_spec(spec);spec.loader.exec_module(policy)
+timer_spec=importlib.util.spec_from_file_location('_picon_retry_timers',P/'source_loader.py')
+timers=importlib.util.module_from_spec(timer_spec);timer_spec.loader.exec_module(timers)
 tree=ast.parse((P/'browser_player.py').read_bytes())
 klass=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='GTExternalPlayerScreen')
-NAMES={'_is_live_item','_live_network_silent','_live_picon_status','_defer_live_picon','_live_picon_tick',
+NAMES={'_is_live_item','_live_network_silent','_live_picon_status','_defer_live_picon','_close_player_picon_loader','_live_picon_tick',
        '_live_snapshot_for_current_item','_remember_live_snapshot_component',
        '_apply_live_snapshot_picon','_live_info_missing_components','_arm_live_info_fallback',
        '_schedule_live_info_completion','_schedule_live_info_poll','_start_live_info_completion','_publish_live_info_result',
        '_load_live_info_picon_worker','_apply_live_info_result','_live_info_tick','_apply_picon',
-       '_sync_picon_visibility','show_info','_reset_picon_display','_cancel_live_info_state','_picon_tick'}
+       '_sync_picon_visibility','show_info','_reset_picon_display','_cancel_live_info_state','_picon_tick',
+       '_metadata_tick','_service_info_value'}
 METHODS=[n for n in klass.body if isinstance(n,ast.FunctionDef) and n.name in NAMES]
 assert len(METHODS)==len(NAMES)
 
@@ -66,7 +69,7 @@ class Model:
     def cached(self,url):return self.cache.get(url,'')
     def warm(self,path='/fixture/B.png',sid='B'):
         self.cache[self.url(sid)]=path;self.files.add(path);return path
-    def fetch(self,client,item,worker_token=None,timeout=None):
+    def fetch(self,client,item,worker_token=None,timeout=None,priority=False):
         self.fetches.append((item.stream_id,timeout,worker_token.seconds,threading.get_ident()))
         result=self.responses.pop(0) if self.responses else dict(path='/fixture/'+item.stream_id+'.png')
         if isinstance(result,BaseException):raise result
@@ -104,6 +107,7 @@ def player(cached=False,download=None,decode=None,source='xtream',thread_class=T
             _discard_invalid_live_picon_cache=model.purge,_load_live_picon_path=model.fetch,
             _WorkerToken=Token,_WorkerCancelled=Cancelled,_cancel_worker_token=lambda token:token.cancel() if token else None,
             _debug=lambda *args:None,log_event=lambda *args:None,
+            start_timer=timers.start_timer,stop_timer=timers.stop_timer,
             threading=types.SimpleNamespace(Thread=thread_class,Event=threading.Event),
             attach_native_alpha_pixmap=lambda *a,**kw:model.paint('alpha',*a,**kw),
             attach_pixmap=lambda *a,**kw:model.paint('compatibility',*a,**kw))
@@ -135,6 +139,41 @@ def tick(s,clock,seconds=0):
     if s._live_info_state is not None:s._live_info_tick()
 
 class FlowTests(unittest.TestCase):
+    def test_infobar_reads_valid_fps_from_the_decoder_when_service_value_is_invalid(self):
+        for reported, decoder, expected in ((3000000, 30000, '30 FPS'), (25000, 30000, '25 FPS'),
+                                             (-1, 59940, '60 FPS'), (3000000, 3000000, '-- FPS')):
+            with self.subTest(reported=reported, decoder=decoder):
+                screen, model, clock = player(source='m3u')
+                service_info = types.SimpleNamespace(getInfo=lambda key: reported if key == 1 else 27)
+                service = types.SimpleNamespace(info=lambda: service_info)
+                screen.session = types.SimpleNamespace(nav=types.SimpleNamespace(getCurrentService=lambda: service))
+                screen._live_metadata_complete_generation = -1
+                screen._live_metadata_generation = screen._generation
+                screen._live_metadata_ready = {}
+                screen._metadata_attempts = 0
+                screen._metadata_timer = Timer()
+                screen._refresh_resolution_info = lambda unused: {'width': 1920, 'height': 1080}
+                screen._audio_description = lambda unused: 'AAC'
+                screen._set_info_chip = Mock()
+                namespace = screen._metadata_tick.__func__.__globals__
+                namespace.update(iServiceInformation=types.SimpleNamespace(sFrameRate=1, sVideoType=2),
+                                 VIDEO_CODECS={27: 'H.264'}, LIVE_METADATA_MAX_SAMPLES=4,
+                                 LIVE_METADATA_RETRY_DELAY_MS=500, _read_proc_number=lambda *args: decoder)
+                screen._metadata_tick()
+                screen._set_info_chip.assert_any_call('fps', expected)
+
+    def test_m3u_loads_a_missing_logo_before_metadata_settles(self):
+        screen, model, clock = player(source='m3u')
+        screen._live_play_started_at = clock()
+        screen._live_info_ready_samples = 0
+        self.assertTrue(screen._schedule_live_info_completion())
+        self.assertEqual(screen._live_info_timer.starts[-1], (10, True))
+        clock.advance(0.02)
+        screen._live_info_tick()
+        screen._live_info_tick()
+        self.assertTrue(screen._picon_visible)
+        self.assertEqual(len(model.fetches), 1)
+
     def test_warm_logo_is_applied_without_a_download(self):
         s,m,c=player(cached=True);start(s)
         self.assertTrue(s._picon_visible);self.assertEqual(m.fetches,[])
