@@ -38,7 +38,7 @@ _PREVIOUS_CLOCK_TOLERANCE = 45000
 _LIVE_RESTORE_TIMEOUT = 15.0
 _LIVE_RESTORE_WATCHES = {}
 _PTS_MASK = (1 << 33) - 1
-_NATIVE_ERRORS = (AttributeError, OSError, RuntimeError, TypeError, ValueError, OverflowError, MemoryError)
+_NATIVE_ERRORS = (AttributeError, OSError, RuntimeError, SystemError, TypeError, ValueError, OverflowError, MemoryError)
 _REFERENCE_GETTERS = ('getCurrentlyPlayingServiceReference', 'getCurrentlyPlayingServiceOrGroup',
                       'getCurrentServiceReferenceOriginal')
 _DEFERRED_PLAY = (('_playRestArgs', '_playRestTimer', '_playServiceRestDeferred'),
@@ -753,7 +753,7 @@ class LiveTuneCheck:
         except _NATIVE_ERRORS:
             return None
 
-    def _poll_decoder_media(self, service, now, allow_unverified_preview):
+    def _poll_decoder_media(self, service, now, allow_unverified_preview, position_clock):
         if now < self._decoder_sample_at:
             return None
         self._decoder_sample_at = now + _DECODER_SAMPLE_INTERVAL
@@ -765,14 +765,13 @@ class LiveTuneCheck:
             self._video_measurement_seen = True
         if self._service_clock_advancing('displayed_frames', frames, now):
             return True
-        if self._video_measurement_seen:
+        if self._video_measurement_seen and position_clock is None:
             return None
 
-        pts = self._decoder_pts()
-        advancing = self._service_clock_advancing('decoder_pts', pts, now)
+        pts = None if self._video_measurement_seen else self._decoder_pts()
         ready = self._service_media_ready(service)
         previous_clock = self._previous_decoder_clock
-        if advancing:
+        if self._service_clock_advancing('decoder_pts', pts, now):
             if previous_clock is not None:
                 previous_pts, sampled_at = previous_clock
                 predicted = previous_pts + int((now - sampled_at) * 90000)
@@ -788,12 +787,22 @@ class LiveTuneCheck:
                     return LIVE_DECODER_RUNNING
             elif ready:
                 return LIVE_DECODER_RUNNING
-        if (allow_unverified_preview and frames is None and not pts and ready
-                and self._service_clock_advancing('position', _play_position(service), now, _POSITION_CLOCK_GAP)):
+        if position_clock is not None:
+            # Some receivers retain a fixed picture counter during IPTV playback.
+            # Accept only progress reported by the current, fully selected service.
+            active = navigation_reference(self.navigation, include_original=False)
+            if (not ready or not _same_reference(active, self.reference)
+                    or navigation_pending_reference(self.navigation) is not None):
+                self._service_clock_samples.pop(position_clock, None)
+                return None
+        elif allow_unverified_preview and frames is None and not pts and ready:
+            position_clock = 'position'
+        if (position_clock is not None and
+                self._service_clock_advancing(position_clock, _play_position(service), now, _POSITION_CLOCK_GAP)):
             return LIVE_VIDEO_UNVERIFIED
         return None
 
-    def _poll_required_media(self, service, now, expired, allow_unverified_preview):
+    def _poll_required_media(self, service, now, expired, allow_unverified_preview, position_clock):
         # A fresh service may expose its stream info before its clocks. A service
         # adopted from fullscreen can still carry metadata from its last picture.
         if now < self._position_sample_at and not expired:
@@ -811,17 +820,18 @@ class LiveTuneCheck:
             if self._service_clock_advancing('audio', pts, now):
                 return LIVE_VIDEO_UNVERIFIED
         else:
-            started = self._poll_decoder_media(service, now, allow_unverified_preview)
+            started = self._poll_decoder_media(service, now, allow_unverified_preview, position_clock)
             if started is not None:
                 return started
         if expired:
             log_event('playback', 'Live media confirmation expired decoder_samples={} position_samples={} video_counter={}'.format(
                 self._service_clock_samples.get('decoder_pts', (None, None, 0))[2],
-                self._service_clock_samples.get('position', (None, None, 0))[2],
+                self._service_clock_samples.get(position_clock or 'position', (None, None, 0))[2],
                 self._video_measurement_seen))
         return False if expired else None
 
-    def poll(self, force=False, *, verify_video=True, allow_unverified_preview=False, allow_late_media=False):
+    def poll(self, force=False, *, verify_video=True, allow_unverified_preview=False,
+             allow_late_media=False, allow_position_fallback=False):
         """Report observed media, legacy playback, a timeout, or a pending tune."""
         now = self.clock()
         expired = not allow_late_media and (force or now >= self.deadline)
@@ -845,7 +855,13 @@ class LiveTuneCheck:
             return False if expired else None
         if self.require_media:
             self.previous_service = None
-            return self._poll_required_media(service, now, expired, allow_unverified_preview)
+            position_clock = None
+            if allow_late_media:
+                # Require fresh progress after the original warning or native error.
+                position_clock = 'late_play_position'
+            elif allow_position_fallback:
+                position_clock = 'fullscreen_play_position'
+            return self._poll_required_media(service, now, expired, allow_unverified_preview, position_clock)
         if not verify_video:
             # A fullscreen player can show its own buffering. Only the Mini
             # TV overlay needs to wait for evidence before exposing the plane.

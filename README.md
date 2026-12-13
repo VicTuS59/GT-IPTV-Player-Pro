@@ -1,10 +1,8 @@
-# GT IPTV Player Pro 2.0.0-r0
+# GT IPTV Player Pro 2.0.1-r0
 
-- Improved M3U channel startup, channel switching, and playback retries with the **0** button when using **5002**. If a stream fails to open, the player shows a warning and lets you try again.
-- When video starts after a delay, the warning clears, the **EPG** refreshes, and the **InfoBar** closes after the configured timeout.
-- Fixed switching between **Mini TV** and fullscreen and returning to satellite TV with **EXIT** from the channel list.
-- Improved channel logo loading and cancellation of pending tasks when closing a screen.
-- Verified all **43 device languages**.
+- Fixed Live TV channel startup and switching for Xtream, M3U, Stalker, and mHub v2.
+- Improved M3U playback detection so startup warnings clear when a delayed stream begins playing.
+- Mini TV can now show the satellite channel already playing when you open the Live TV channel list.
 
 **mHub v2 sources**
 
