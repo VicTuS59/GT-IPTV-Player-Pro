@@ -13,6 +13,8 @@ except ImportError:
 # Native screen return value for the Live TV shortcut.
 MANAGE_SOURCES_REQUESTED = object()
 NATIVE_TIMER_ERRORS = (AttributeError, OSError, RuntimeError, TypeError, MemoryError)
+# A native timer may already have been disposed during a focus transition.
+_TIMER_ACCESS_ERRORS = NATIVE_TIMER_ERRORS + (ReferenceError, ValueError)
 
 
 def connect_timer(timer, callback):
@@ -36,7 +38,7 @@ def stop_timer(timer):
     if timer is not None:
         try:
             timer.stop()
-        except NATIVE_TIMER_ERRORS:
+        except _TIMER_ACCESS_ERRORS:
             pass
 
 
@@ -44,7 +46,7 @@ def start_timer(timer, delay, single=True):
     """Arm an optional Enigma2 timer, reporting a failure to its owner."""
     try:
         timer.start(delay, single)
-    except NATIVE_TIMER_ERRORS:
+    except _TIMER_ACCESS_ERRORS:
         return False
     return True
 

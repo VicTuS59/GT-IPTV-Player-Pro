@@ -141,6 +141,11 @@ class WebMenuShortcut(object):
             zero_key = getattr(self.session.current_dialog, "_live_zero_key", None)
             if zero_key is not None:
                 zero_key.cancel()
+            # This hook runs before either Favorites action map can cancel
+            # its pending number. A held MENU must never tune a channel.
+            numbers = getattr(self.session.current_dialog, "_favorite_numbers", None)
+            if numbers is not None:
+                numbers.cancel()
             self._press_dialog = self.session.current_dialog
             self._pressed_at = self._clock()
             self._fired = False

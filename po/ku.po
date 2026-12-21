@@ -762,7 +762,7 @@ msgid "Could not open the deletion confirmation."
 msgstr "Piştrastkirina jêbirinê nehat vekirin."
 
 msgid "Could not open the stream."
-msgstr "Wêneyê nehat vekirin."
+msgstr "Weşan nehat vekirin."
 
 msgid "Could not open the virtual keyboard."
 msgstr "Klavyeya virtual nehat vekirin."

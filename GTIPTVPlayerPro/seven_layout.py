@@ -145,6 +145,7 @@ def media(s,favorites=False):
         s.label('continue_poster_placeholder_'+str(i),poster,28,MUTED,background='#020A14',z=3,align='center',lines=3)
         s.pic('continue_poster_'+str(i),poster,z=4)
         if favorites:
+            s.label('continue_type_'+str(i),(x+12,y+10,96,44),28,CYAN,background='#081D32',z=6,align='center')
             s.label('continue_title_'+str(i),(x+14,y+166,cw-28,46),31)
         else:
             badge(s,'r100_type_bg_'+str(i),(x+16,y+18,152,52))

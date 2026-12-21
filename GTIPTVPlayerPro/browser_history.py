@@ -9,6 +9,7 @@ from collections import deque
 from .ui_update import set_visible
 from .typography import set_text_if_changed
 from .action_map import ActionMap
+from .favorite_numbers import FavoriteNumberInput, numbered_live
 from Components.Label import Label
 from Components.Pixmap import Pixmap
 from enigma import ePoint, eSize, eTimer, getDesktop, iServiceInformation
@@ -564,6 +565,7 @@ class GTContinueWatchingScreen(_DownloadSupport, GTAsyncListScreen):
 
 class GTFavoritesScreen(GTContinueWatchingScreen):
     """Local mixed-media favorites with one filterable poster grid."""
+    _favorite_number_origin = True
     page_size = FAVORITE_COLUMNS * FAVORITE_ROWS
     FILTERS = (('', N_('All')), ('live', N_('Live TV')), ('movie', N_('Movies')), ('series', N_('Series')))
 
@@ -588,8 +590,31 @@ class GTFavoritesScreen(GTContinueWatchingScreen):
                 self['continue_move_{}_{}'.format(slot, edge)] = Label('')
         self._hide_move_frames()
         self._set_dynamic_breadcrumb('{}  •  {}'.format(self._safe_source_name(), localized_upper(_('Favorites'))))
-        self['actions'] = ActionMap(['OkCancelActions', 'DirectionActions', 'ColorActions'], {'ok': self.ok_action, 'cancel': self.exit_action, 'left': self.move_left, 'right': self.move_right, 'up': self.move_grid_up, 'down': self.move_grid_down, 'red': self.remove_selected, 'yellow': self.start_move, 'green': self.refresh_favorites, 'blue': self.cycle_filter}, -1)
-        self['channel_actions'] = ActionMap(['MoviePlayerActions'], {'channelUp': self.previous_page, 'channelDown': self.next_page}, -1)
+        self._favorite_numbers = numbers = FavoriteNumberInput(
+            self, self._can_number_favorite, self._open_numbered_favorite)
+        self['actions'] = ActionMap(
+            ['OkCancelActions', 'DirectionActions', 'ColorActions', 'NumberActions'],
+            numbers.actions({
+                'ok': self.ok_action, 'cancel': self.exit_action,
+                'left': self.move_left, 'right': self.move_right,
+                'up': self.move_grid_up, 'down': self.move_grid_down,
+                'red': self.remove_selected, 'yellow': self.start_move,
+                'green': self.refresh_favorites, 'blue': self.cycle_filter,
+            }, numbers=True), -1)
+        self['channel_actions'] = ActionMap(['MoviePlayerActions'], numbers.actions(
+            {'channelUp': self.previous_page, 'channelDown': self.next_page}), -1)
+        self['download_actions'] = ActionMap(['MenuActions'], numbers.actions(
+            {'menu': self.request_selected_download}), -1)
+
+    def _can_number_favorite(self):
+        return (not self._move_active and not self._loading and not self._error
+                and self._active_filter()[0] in ('', 'live') and bool(self._entries)
+                and getattr(self, '_playback_link_controller', None) is None)
+
+    def _open_numbered_favorite(self, index):
+        self._select_favorite(index)
+        if self._can_number_favorite() and self.selected_index == index:
+            self.open_selected()
 
     def _safe_source_name(self):
         source_type = str(getattr(self.account, 'source_type', 'xtream') or 'xtream').lower()
@@ -710,6 +735,9 @@ class GTFavoritesScreen(GTContinueWatchingScreen):
                 set_visible(move_widget, False)
 
     def start_load(self):
+        numbers = getattr(self, '_favorite_numbers', None)
+        if numbers is not None:
+            numbers.cancel()
         return GTContinueWatchingScreen.start_load(self)
 
     def _hide_move_frames(self, first=0):
@@ -752,7 +780,14 @@ class GTFavoritesScreen(GTContinueWatchingScreen):
         page_items = self._entries[page_start:page_start + self.page_size]
         self._clear_continue_cards(len(page_items))
         self._hide_move_frames(len(page_items))
+        # Only the visible page needs labels, including after reordering a card.
+        labels = {index: str(number) for number, index, item in
+                  numbered_live(self._entries, page_start + len(page_items)) if index >= page_start}
         for slot, item in enumerate(page_items):
+            badge = self['continue_type_{}'.format(slot)]
+            number = labels.get(page_start + slot, '')
+            set_text_if_changed(badge, number)
+            set_visible(badge, bool(number))
             self._render_continue_card(slot, item, page_start + slot == self.selected_index)
         page_count = int((len(self._entries) + self.page_size - 1) / self.page_size)
         page = int(page_start / self.page_size) + 1
@@ -953,17 +988,22 @@ class GTFavoritesScreen(GTContinueWatchingScreen):
         if not self._entries or self._loading or self._move_active:
             return
         item = self._entries[self.selected_index]
-        if _is_m3u_client(self.client):
+        if item.content_type == 'live' or _is_m3u_client(self.client):
             if bool(getattr(item, 'm3u_stale', False)):
                 set_text_if_changed(self['message'], _('This channel is no longer present in the M3U source.'))
                 return
-            playable = [entry for entry in self._entries if not bool(getattr(entry, 'm3u_stale', False))]
             try:
+                # Use the same snapshot as the badges even if a second
+                # client has reordered the saved favorites in the meantime.
+                if item.content_type == 'live':
+                    playable = [entry for _, _, entry in numbered_live(self._entries)]
+                else:
+                    playable = [entry for entry in self._entries if not getattr(entry, 'm3u_stale', False)]
                 selected_index = playable.index(item)
                 from .browser_player import open_extplayer
                 open_extplayer(self.session, self.client, item, playable, selected_index, owner=self)
-            except (ContentError, TypeError, ValueError):
-                set_text_if_changed(self['message'], _('This channel is no longer present in the M3U source.'))
+            except (ContentError, TypeError, ValueError, MemoryError):
+                set_text_if_changed(self['message'], _('Could not open the stream.'))
             return
         if item.content_type == 'series':
             parent_id = str(getattr(item, 'parent_id', '') or '').strip()

@@ -12,6 +12,7 @@ import time
 import uuid
 from urllib.parse import urlsplit
 from .action_map import ActionMap
+from .favorite_numbers import FavoriteNumberInput
 from Components.Label import Label
 from Components.Pixmap import Pixmap
 from Screens.Screen import Screen
@@ -2028,8 +2029,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._bind_player_timer(self._subtitle_auto_timer, self._start_automatic_subtitle_search)
         self._bind_player_timer(self._reconnect_timer, self._complete_live_restart)
         self._engine_switch_timer = eTimer()
-        self._bind_player_timer(self._engine_switch_timer, self._complete_live_engine_switch)
-        self._bind_player_timer(self._channel_switch_timer, self._commit_channel_switch)
+        self._bind_player_timer(self._engine_switch_timer, self._complete_live_engine_switch, switch=True)
+        self._bind_player_timer(self._channel_switch_timer, self._commit_channel_switch, switch=True)
         self._bind_player_timer(self._archive_portal_timer, self._archive_portal_keepalive)
         exit_action = self.return_to_list if self.keep_playing_on_exit else self.stop_and_close
         player_contexts = ['OkCancelActions', 'ColorActions', 'MoviePlayerActions', 'MediaPlayerActions', 'DirectionActions', 'NumberActions', 'InfobarEPGActions', 'TVRadioActions']
@@ -2060,6 +2061,11 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                 jump = lambda value=digit: self._classic_number_jump(value)
                 player_actions[digit] = jump
                 player_actions['seekdef:' + digit] = jump
+        self._favorite_numbers = None
+        if content_type == 'live' and getattr(playback_owner, '_favorite_number_origin', False) is True:
+            self._favorite_numbers = FavoriteNumberInput(
+                self, self._can_number_live, self._tune_numbered_live)
+            player_actions = self._favorite_numbers.actions(player_actions, numbers=True)
         self['actions'] = ActionMap(player_contexts, player_actions, -1)
         self.onExecBegin.append(self._bind_player_key_handler)
         self.onExecEnd.append(self._unbind_player_key_handler)
@@ -2079,10 +2085,21 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self.setTitle(self.title)
         self._exit_action = exit_action
 
-    def _bind_player_timer(self, timer, callback):
+    def _bind_player_timer(self, timer, callback, *, switch=False):
         # Some images disconnect the slot when its connection is released.
         def run():
-            if getattr(self, '_closed', True) is False and not getattr(self, '_closing', False):
+            if getattr(self, '_closed', True) is not False or getattr(self, '_closing', False):
+                return
+            if switch and getattr(self, '_favorite_numbers', None) is not None:
+                if not self._started or getattr(self, '_live_exit_pending', False):
+                    return
+                try:
+                    callback()
+                except Exception as error:
+                    # Native service signals can invalidate a label or subtitle
+                    # track between the key press and this deferred callback.
+                    self._favorite_switch_failed(error)
+            else:
                 callback()
 
         connection = _connect_timer(timer, run)
@@ -2114,7 +2131,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                     and getattr(self, '_web_suspended', None) is None)
 
     def _reset_live_patch_code(self):
-        self._live_patch_code_timer.stop()
+        # onExecEnd also runs when a ChoiceBox opens. A disposed native
+        # timer must not prevent releasing the raw remote key binding.
+        stop_timer(self._live_patch_code_timer)
         self._live_patch_code.reset()
         self._live_patch_code_keys.clear()
 
@@ -2126,7 +2145,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                 action()
 
     def _flush_live_patch_code(self):
-        self._live_patch_code_timer.stop()
+        stop_timer(self._live_patch_code_timer)
         digits = self._live_patch_code.reset()
         if self._live_patch_unlock_allowed():
             self._replay_live_patch_digits(digits)
@@ -2370,6 +2389,17 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
 
     def _set_info_channel_name(self, value):
         return fit_dynamic_text(self._info_dialog['channel_name'], value, max_lines=1, preferred_size=self._info_channel_preferred_font, min_size=self._info_channel_min_font, fallback_chars=42)
+
+    def _set_info_channel_number(self, value):
+        label = self._info_dialog['channel_number']
+        if getattr(self, '_favorite_numbers', None) is None:
+            label.setText(value)
+            return
+        # Numbers must remain legible in the existing 76-pixel FHD badge.
+        # Restore the larger size on the next one- or two-digit favorite.
+        _, _, px = _scale()
+        size = 24 if len(value) >= 4 else 31 if len(value) == 3 else 34
+        set_static_text(label, value, preferred_size=px(size))
 
     def _set_info_epg(self, name, value):
         clock, value = split_epg_text(value) if self._is_live_item() else ('', value)
@@ -3649,7 +3679,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
 
     def _bind_player_key_handler(self):
         """Receive remote events independently of image-specific keymaps."""
-        if self._player_keys_bound or self._closed or getattr(self, '_web_suspended', None) is not None:
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False) or self._player_keys_bound
+                or getattr(self, '_web_suspended', None) is not None):
             return
         try:
             from enigma import eActionMap
@@ -3702,6 +3734,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                 if len(roles) == 1 and None not in roles}
 
     def _unbind_player_key_handler(self):
+        if getattr(self, '_closed', True) is not False:
+            return
         self._take_seek_key()
         self._reset_live_patch_code()
         self._subtitle_sync_keys.cancel()
@@ -3718,15 +3752,73 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         except Exception as error:
             _debug('player remote unbinding failed error={}'.format(error.__class__.__name__))
 
+    def _can_number_live(self):
+        return (self._live_zero_is_active() and not self._media_menu_open
+                and self._pending_engine_reference is None)
+
+    def _favorite_switch_failed(self, error):
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False)):
+            return
+        try:
+            self._pending_channel_index = None
+            stop_timer(self._channel_switch_timer)
+            self._clear_channel_link_state()
+            if self._pending_engine_reference is not None:
+                if self._engine_decoder_released and self.reference is not self._pending_engine_reference:
+                    self._restore_engine_after_failure(self.session.nav)
+                else:
+                    self._clear_live_engine_switch_state()
+        except Exception as cleanup_error:
+            self._media_selection_failed(cleanup_error)
+            return
+        self._media_selection_failed(error)
+
+    def _tune_numbered_live(self, index):
+        if index == self.current_index and self._pending_channel_index is None:
+            self.show_info()
+        else:
+            try:
+                self._switch_channel(0, target_index=index)
+            except Exception:
+                # A failed banner or scheduling call must not leave a target
+                # that blocks YELLOW or gets played by an old timer later.
+                if (getattr(self, '_closed', True) is False and not getattr(self, '_closing', False)
+                        and getattr(self, '_pending_channel_index', None) == index):
+                    self._pending_channel_index = None
+                    stop_timer(self._channel_switch_timer)
+                    self._clear_channel_link_state()
+                raise
+
     def _handle_player_key(self, key, flag):
         """Consume player keys only while the fullscreen player owns focus."""
         if (getattr(self, '_closed', True) is not False
+                or getattr(self, '_closing', False) or getattr(self, '_live_exit_pending', False)
                 or getattr(getattr(self, 'session', None), 'current_dialog', None) is not self):
             return 0
         if self._seek_key_priming:
             return 1
         key_ids = self._player_key_ids
         kind = getattr(self.current_item, 'content_type', '')
+        numbers = getattr(self, '_favorite_numbers', None)
+        if numbers is not None and kind == 'live':
+            if not numbers.has_focus():
+                return 0
+            # Consume make, repeat, long and release before the live shortcuts.
+            # Only a zero following an entered digit belongs to the number.
+            for digit in '1234567890':
+                if key != key_ids.get('KEY_' + digit, -1):
+                    continue
+                if digit == '0' and not numbers.digits:
+                    break
+                if flag == 0:
+                    self._live_zero_key.cancel()
+                    self._subtitle_sync_keys.cancel()
+                    numbers.digit(digit)
+                return 1
+            if flag == 0 and key in (key_ids.get('KEY_YELLOW'), key_ids.get('KEY_GREEN'),
+                                     key_ids.get('KEY_EPG'), key_ids.get('KEY_INFO')):
+                numbers.cancel()
         if self._classic_number_seek_enabled():
             for digit in CLASSIC_SEEK_KEYS:
                 if key == key_ids.get('KEY_' + digit):
@@ -3969,9 +4061,15 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._engine_link_url = ''
         self._engine_link_deadline = 0.0
         self._engine_decoder_released = False
-        self._set_static_info_epg('epg_now', _('Reconnecting the stream...'))
-        self._set_static_info_epg('epg_next', _('Please wait'))
-        self.show_info()
+        try:
+            self._set_static_info_epg('epg_now', _('Reconnecting the stream...'))
+            self._set_static_info_epg('epg_next', _('Please wait'))
+            self.show_info()
+        except Exception as error:
+            if getattr(self, '_closed', True) is False and not getattr(self, '_closing', False):
+                self._clear_live_engine_switch_state()
+                self._media_selection_failed(error)
+            return
         self._release_live_engine_for_switch(navigation, current_type, target_type)
 
     def _clear_live_engine_switch_state(self):
@@ -4008,21 +4106,68 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._engine_link_ready = True
 
     def _release_live_engine_for_switch(self, navigation, previous_type, target_type):
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False) or self._pending_engine_reference is None):
+            return
+        generation = self._engine_switch_generation
         try:
             navigation.stopService()
         except Exception as error:
             _debug('playback engine release failed from={} to={} error={}'.format(previous_type, target_type, error.__class__.__name__))
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False)
+                or self._engine_switch_generation != generation or self._generation != generation):
+            return
         self._engine_decoder_released = True
         _debug('playback engine switch scheduled from={} to={} reason=user release_delay_ms={}'.format(previous_type, target_type, LIVE_RECONNECT_RELEASE_DELAY_MS))
-        self._engine_switch_timer.start(LIVE_RECONNECT_RELEASE_DELAY_MS, True)
+        if not start_timer(self._engine_switch_timer, LIVE_RECONNECT_RELEASE_DELAY_MS):
+            # The decoder was already stopped. Do not leave a switch pending
+            # forever if the native timer cannot be armed.
+            self._restore_engine_after_failure(navigation)
+
+    def _restore_engine_after_failure(self, navigation):
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False)
+                or self._engine_switch_generation != self._generation):
+            return
+        previous = self._previous_engine_reference
+        position = self._engine_switch_resume_position
+        generation = self._generation
+        self._clear_live_engine_switch_state()
+        restored = False
+        if previous is not None and navigation is getattr(self.session, 'nav', None):
+            try:
+                self._play_subtitle_service(navigation, previous)
+                restored = True
+            except Exception as error:
+                log_event('playback', 'Could not restore the previous engine', error=error)
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False) or self._generation != generation):
+            return
+        if not restored:
+            self._set_static_info_epg('epg_now', _('Could not open the stream.'))
+            self.show_info()
+            return
+        self.reference = previous
+        self._active_live_service_type = reference_service_type(previous, 4097)
+        if not self._is_live_item():
+            self._resume_start_position = position
+            self._prepare_switched_vod()
+        arm_startup = getattr(self, '_arm_live_startup', None)
+        if callable(arm_startup):
+            arm_startup()
+        self._after_zap()
 
     def _complete_live_engine_switch(self):
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False)):
+            return
         target_reference = self._pending_engine_reference
         previous_reference = self._previous_engine_reference
         resume_position = self._engine_switch_resume_position
         if target_reference is None:
             return
-        if self._closed or self._engine_switch_generation != self._generation:
+        if self._engine_switch_generation != self._generation:
             self._clear_live_engine_switch_state()
             return
         navigation = getattr(self.session, 'nav', None)
@@ -4032,8 +4177,8 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         previous_type = reference_service_type(previous_reference, 4097)
         target_type = reference_service_type(target_reference, 4097)
         if self._engine_link_pending:
-            if not self._engine_link_ready and time.monotonic() < self._engine_link_deadline:
-                self._engine_switch_timer.start(100, True)
+            if (not self._engine_link_ready and time.monotonic() < self._engine_link_deadline
+                    and start_timer(self._engine_switch_timer, 100)):
                 return
             refreshed_url = self._engine_link_url if self._engine_link_ready else ''
             if not refreshed_url:
@@ -4071,28 +4216,11 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             if getattr(getattr(self, 'current_item', None), 'content_type', '') == 'live' and _is_stalker_client(getattr(self, 'client', None)):
                 self._player_stream_diag('play-service', 'outcome=error reason=engine-switch error_type={}'.format(error.__class__.__name__))
             _debug('playback engine switch failed from={} to={} error={}'.format(previous_type, target_type, error.__class__.__name__))
-            restored = False
-            if previous_reference is not None:
-                try:
-                    self._play_subtitle_service(navigation, previous_reference)
-                    restored = True
-                    self.reference = previous_reference
-                    self._active_live_service_type = previous_type
-                    if not self._is_live_item():
-                        self._resume_start_position = resume_position
-                except Exception:
-                    pass
-            self._clear_live_engine_switch_state()
-            if not self._is_live_item() and restored:
-                self._prepare_switched_vod()
-            if not self._is_live_item() and (not restored):
-                self._set_static_info_epg('epg_now', _('Could not open the stream.'))
-                self.show_info()
-                return
-            arm_startup = getattr(self, '_arm_live_startup', None)
-            if callable(arm_startup):
-                arm_startup()
-            self._after_zap()
+            self._restore_engine_after_failure(navigation)
+            return
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False)
+                or self._engine_switch_generation != self._generation):
             return
         self.reference = target_reference
         self._active_live_service_type = target_type
@@ -4468,7 +4596,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self._info_dialog['channel_number'].setText('')
         elif self._entries:
             number = self.current_index + 1
-            self._info_dialog['channel_number'].setText('{:02d}'.format(number))
+            self._set_info_channel_number('{:02d}'.format(number))
         else:
             self._info_dialog['channel_number'].setText('')
         title = getattr(self.current_item, 'name', self.title)
@@ -4636,9 +4764,40 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
     def _show_audio_message(self, message):
         self._show_subtitle_message(message)
 
+    def _media_controls_active(self):
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False) or not getattr(self, '_started', False)):
+            return False
+        numbers = getattr(self, '_favorite_numbers', None)
+        return numbers is None or numbers.has_focus()
+
+    def _media_selection_failed(self, error):
+        if getattr(self, '_closed', True) is not False or getattr(self, '_closing', False):
+            return
+        self._media_menu_open = False
+        try:
+            log_event('playback', 'Could not open or apply playback controls', error=error)
+            if self._media_controls_active():
+                self.show_info()
+        except Exception:
+            # The image may have already destroyed the overlay.
+            pass
+
     def open_media_selection(self):
         """Open the playback controls assigned to YELLOW."""
-        if getattr(self, '_closed', True) is not False or not self._started or getattr(self.current_item, 'content_type', '') not in ('live', 'movie', 'series') or self._media_menu_open or self._audio_menu_open or self._subtitle_menu_open or (self._pending_engine_reference is not None) or getattr(self, '_aspect_menu_open', False) or self._live_transition_in_progress():
+        if not self._media_controls_active():
+            return True
+        try:
+            return self._open_media_choices()
+        except Exception as error:
+            self._media_selection_failed(error)
+            return True
+
+    def _open_media_choices(self):
+        if (getattr(self.current_item, 'content_type', '') not in ('live', 'movie', 'series')
+                or self._media_menu_open or self._audio_menu_open or self._subtitle_menu_open
+                or self._pending_engine_reference is not None or getattr(self, '_aspect_menu_open', False)
+                or self._live_transition_in_progress()):
             return True
         try:
             from Screens.ChoiceBox import ChoiceBox
@@ -4652,7 +4811,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
                                         passthrough_title, set_passthrough)
         choices = [(_('Audio tracks'), 'audio'), (_('Subtitles'), 'subtitle'),
                    (pcm_menu_label(pcm_status()), 'pcm'), (passthrough_title(), 'passthrough')]
-        if self._classic_number_seek_enabled():
+        if self._classic_number_seek_enabled() or getattr(self, '_favorite_numbers', None) is not None:
             choices.extend([
                 (_('Change playback engine'), 'engine'),
                 (_('Independent subtitle synchronization'), 'subtitle_sync'),
@@ -4666,25 +4825,29 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
 
             def selected(selection=None):
                 nonlocal completed
-                if completed or getattr(self, '_closed', True) is not False:
+                if (completed or getattr(self, '_closed', True) is not False
+                        or getattr(self, '_closing', False)):
                     return
                 completed = True
                 self._media_menu_open = False
-                if (not self._started or self._generation != generation
-                        or self.current_item is not item or self._pending_engine_reference is not None
-                        or self._live_transition_in_progress() or self._audio_selection_context() != expected_context):
-                    return
-                if isinstance(selection, (tuple, list)) and len(selection) > 1:
+                try:
+                    # A cancelled ChoiceBox does not need to query the decoder.
+                    if not isinstance(selection, (tuple, list)) or len(selection) < 2:
+                        return
+                    if (not self._media_controls_active() or self._generation != generation
+                            or self.current_item is not item or self._pending_engine_reference is not None
+                            or self._live_transition_in_progress() or self._audio_selection_context() != expected_context):
+                        return
                     callback(selection[1])
+                except Exception as error:
+                    self._media_selection_failed(error)
 
             self._media_menu_open = True
             try:
                 opener(selected, ChoiceBox, title, entries)
-            except Exception:
+            except Exception as error:
                 completed = True
-                if getattr(self, '_closed', True) is False:
-                    self._media_menu_open = False
-                    self.show_info()
+                self._media_selection_failed(error)
 
         def select_codec(codec):
             if codec not in ('ac3', 'dts'):
@@ -5153,7 +5316,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._generation += 1
         self._channel_key_accepted_at = now
         next_item = self._entries[next_index]
-        self._info_dialog['channel_number'].setText('' if live_channel_key(next_item) in getattr(self, '_live_recall_extra_keys', ()) else '{:02d}'.format(next_index + 1))
+        self._set_info_channel_number('' if live_channel_key(next_item) in getattr(self, '_live_recall_extra_keys', ()) else '{:02d}'.format(next_index + 1))
         self._set_info_channel_name(next_item.name)
         self._set_static_info_epg('epg_now', _('Changing channel...'))
         self._set_static_info_epg('epg_next', '')
@@ -5167,7 +5330,7 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
     def _schedule_channel_switch(self, delay):
         try:
             self._channel_switch_timer.start(delay, True)
-        except (AttributeError, TypeError, RuntimeError, OSError, MemoryError) as error:
+        except (AttributeError, TypeError, RuntimeError, OSError, MemoryError, ValueError, ReferenceError) as error:
             log_event('playback', 'Could not schedule the channel switch', error)
             self._channel_switch_failed()
 
@@ -5434,12 +5597,16 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
         self._player_stream_diag('service-reference', 'outcome=built actual_engine={}'.format(reference_service_type(next_reference, 4097)))
         self._save_resume_position()
         subtitle_controller = getattr(self, '_subtitle_controller', None)
+        switch_generation = self._generation
         previous_subtitle = subtitle_controller.snapshot_state() if subtitle_controller is not None else None
         if subtitle_controller is not None:
             subtitle_controller.reset_for_service_change(resume_search=True)
         try:
             self._play_subtitle_service(navigation, next_reference)
         except Exception as error:
+            if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                    or self._generation != switch_generation):
+                return
             self._player_stream_diag('play-service', 'outcome=error reason=channel-key error_type={}'.format(error.__class__.__name__))
             if previous_subtitle is not None and subtitle_controller is not None:
                 subtitle_controller.restore_state(previous_subtitle)
@@ -5449,6 +5616,9 @@ class GTExternalPlayerScreen(VodSeekSupport, _LiveStartupRecoverySupport, _Favor
             self._set_static_info_epg('epg_now', _('Could not open the channel.'))
             self._set_static_info_epg('epg_next', _('Keeping the current stream'))
             self.show_info()
+            return
+        if (getattr(self, '_closed', True) is not False or getattr(self, '_closing', False)
+                or getattr(self, '_live_exit_pending', False) or self._generation != switch_generation):
             return
         key_to_link_ms = int(round((channel_link_ready_at - self._channel_key_accepted_at) * 1000)) if channel_link_ready_at > 0 and self._channel_key_accepted_at > 0 else 0
         key_to_play_ms = int(round((time.monotonic() - self._channel_key_accepted_at) * 1000)) if self._channel_key_accepted_at > 0 else 0

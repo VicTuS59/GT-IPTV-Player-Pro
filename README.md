@@ -1,8 +1,10 @@
-# GT IPTV Player Pro 2.0.1-r0
+# GT IPTV Player Pro 2.1.1-r0
 
-- Fixed Live TV channel startup and switching for Xtream, M3U, Stalker, and mHub v2.
-- Improved M3U playback detection so startup warnings clear when a delayed stream begins playing.
-- Mini TV can now show the satellite channel already playing when you open the Live TV channel list.
+- You can now switch channels in Favorites using the number keys.
+- In Favorites, playback engine selection and subtitle synchronization have moved to the Yellow button menu.
+- mHub v2 now supports series episodes hosted on YouTube.
+- Improved movie and series sorting. Your sorting preferences are now saved.
+- Improved overall stability and language support.
 
 **mHub v2 sources**
 

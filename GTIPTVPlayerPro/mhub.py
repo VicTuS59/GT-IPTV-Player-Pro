@@ -18,6 +18,10 @@ from urllib.parse import quote, urlencode, urljoin, urlsplit, urlunsplit
 
 from . import PLUGIN_VERSION
 from .category_visibility import category_ids_visible, hidden_category_match_ids
+from .content_sort import (
+    INCOMPLETE, NO_DATES, SAVE_ERROR, VOD_LABELS, SortStore, SortUnavailable,
+    date_value, normalized_name, preference_scope, release_year,
+)
 from .content import (
     LIVE_SEARCH_RESULT_LIMIT,
     ContentCategory,
@@ -240,6 +244,7 @@ class _Category:
     filters: tuple = ()
     content_type: str = "live"
     searchable: bool = False
+    added_order: bool = False
 
     @property
     def key(self):
@@ -259,6 +264,7 @@ class _Page:
     bytes_loaded: int = 0
     end: bool = False
     incomplete: bool = False
+    remote_added: bool = False
 
 
 @dataclass
@@ -545,7 +551,8 @@ class MHubContentClient:
                 name = _text(value.get("name"))
                 code = _identifier(value.get("id"), 128)
                 if code and name:
-                    yield _Category(category.provider, category.catalogue_id, name, ((key, code),), category.content_type)
+                    yield _Category(category.provider, category.catalogue_id, name, ((key, code),), category.content_type,
+                                    added_order=category.added_order)
 
     def load_categories(self, content_type):
         self._verify_type(content_type)
@@ -562,7 +569,8 @@ class MHubContentClient:
                 for provider, entry in catalogues:
                     features = _mapping(entry.get("features"))
                     category = _Category(provider, _identifier(entry["id"]), _text(entry["name"]),
-                                         content_type=content_type, searchable=features.get("search") is True)
+                                         content_type=content_type, searchable=features.get("search") is True,
+                                         added_order=content_type != "live" and features.get("gtAddedOrder") is True)
                     categories[category.key] = category
                     declared_filters = list(self._filter_categories(category, features))
                     if content_type == "live" and len(catalogues) == 1 and not declared_filters:
@@ -585,12 +593,14 @@ class MHubContentClient:
                 categories.append(ContentCategory(category.key, name))
             return categories
 
-    def _fetch_page(self, category, cursor, search=""):
+    def _fetch_page(self, category, cursor, search="", *, remote_added=False):
         parameters = self._language_parameters()
         if cursor:
             parameters["cursor"] = cursor
         if search:
             parameters["search"] = search
+        if remote_added:
+            parameters["sort"] = "added"
         for name, value in category.filters:
             parameters["filter[{}]".format(name)] = value
         path = "catalog/{}/{}.json".format(
@@ -599,6 +609,8 @@ class MHubContentClient:
         url = category.provider.url(path, parameters)
         payload, unused_url, size = self._request_json(url)
         if not isinstance(payload.get("items"), list):
+            raise _response_error()
+        if remote_added and _mapping(payload.get("features")).get("gtOrder") != "added":
             raise _response_error()
         if len(payload["items"]) > MAX_ITEMS_PER_PAGE:
             raise ContentError(N_("Server content list is too large"), ContentError.RESPONSE_TOO_LARGE)
@@ -618,7 +630,8 @@ class MHubContentClient:
 
     def _fetch_next_page(self, category, page, *, keep_first_page=False, search="", remaining_bytes=MAX_CATALOG_BYTES):
         first_page = self._first_pages.get(category.key) if page.page_count == 0 and not search else None
-        payload, size = first_page or self._fetch_page(category, page.next_cursor, search)
+        payload, size = first_page or self._fetch_page(category, page.next_cursor, search,
+                                                      remote_added=page.remote_added)
         if size > remaining_bytes or page.bytes_loaded + size > MAX_CATALOG_BYTES:
             with self._state_lock:
                 page.end = page.incomplete = True
@@ -682,6 +695,76 @@ class MHubContentClient:
                                 if isinstance(item._mhub_item.get("epg"), list))
         return added
 
+    def _sort_scope(self, category):
+        from .playback import resume_account_scope
+        return preference_scope(resume_account_scope(self), category.content_type, category.key)
+
+    def _ordered_vod_page(self, category, mode):
+        """Prepare an independent page. Never reorder a visible page or its cursor in place."""
+        remote_added = mode == "added" and category.added_order
+        if mode == "provider" or remote_added:
+            page = _Page(remote_added=remote_added)
+        else:
+            # Sorting the 36 display rows alone mixes orders when the next window arrives.
+            # Reuse the raw catalogue rows, with the same request, page and byte limits.
+            page = self._catalogue_snapshot(category)
+            while not page.end:
+                self._check_scope()
+                self._fetch_next_page(category, page, keep_first_page=True)
+            if page.incomplete:
+                raise SortUnavailable(INCOMPLETE)
+            has_date = False
+            added_fields = ("addedAt", "dateAdded", "added", "date_added", "added_at",
+                            "createdAt", "created_at", "created")
+            year_fields = ("releaseDate", "release_date", "year", "first_air_date", "release_year")
+            def key(raw):
+                nonlocal has_date
+                self._check_scope()
+                name = normalized_name(_text(raw.get("name")))
+                if mode in ("alpha", "alpha_desc"):
+                    return name
+                value = 0
+                for field in (year_fields if mode == "year" else added_fields):
+                    value = date_value(raw.get(field), year_only=mode == "year")
+                    if value:
+                        if mode == "year":
+                            value = release_year(value)
+                        if value:
+                            has_date = True
+                            break
+                return (not value, -value, name)
+            rows = sorted(page.pending, key=key, reverse=mode == "alpha_desc")
+            if mode in ("added", "year") and not has_date:
+                raise SortUnavailable(NO_DATES)
+            page.pending = deque(rows)
+        self._fill_page(category, page, INITIAL_ITEMS)
+        if page.incomplete and not page.values:
+            raise SortUnavailable(INCOMPLETE)
+        return page
+
+    def _cache_page(self, key, page):
+        with self._state_lock:
+            self._pages[key] = page
+            self._pages.move_to_end(key)
+            while len(self._pages) > MAX_OPEN_CATEGORIES:
+                self._pages.popitem(last=False)
+
+    def sort_vod(self, content_type, category_id, mode):
+        """Commit the preference only once the requested order is available."""
+        if content_type not in ("movie", "series") or mode not in VOD_LABELS:
+            raise SortUnavailable(INCOMPLETE)
+        with self.request_scope(), self._locked(self._page_lock):
+            category = self._get_category(content_type, category_id)
+            if category is None:
+                raise SortUnavailable(INCOMPLETE)
+            page = self._ordered_vod_page(category, mode)
+            self._check_scope()
+            if not page.values:
+                raise SortUnavailable(INCOMPLETE)
+            if not SortStore().save(self._sort_scope(category), mode):
+                raise SortUnavailable(SAVE_ERROR)
+            self._cache_page(category.key, page)
+
     def load_items(self, content_type, category_id=""):
         self._verify_type(content_type)
         with self.request_scope(), self._locked(self._page_lock):
@@ -691,12 +774,19 @@ class MHubContentClient:
             key = category.key
             page = self._pages.get(key)
             if page is None:
-                page = _Page()
-                self._fill_page(category, page, INITIAL_ITEMS)
-                with self._state_lock:
-                    self._pages[key] = page
-                    while len(self._pages) > MAX_OPEN_CATEGORIES:
-                        self._pages.popitem(last=False)
+                if content_type != "live":
+                    mode = SortStore().load(self._sort_scope(category))
+                    if mode in VOD_LABELS and mode != "provider":
+                        try:
+                            page = self._ordered_vod_page(category, mode)
+                        except (ContentError, SortUnavailable):
+                            # A temporarily unavailable order must not block browsing or
+                            # overwrite the saved choice. Respect cancellation and deadline.
+                            self._check_scope()
+                if page is None:
+                    page = _Page()
+                    self._fill_page(category, page, INITIAL_ITEMS)
+                self._cache_page(key, page)
             else:
                 with self._state_lock:
                     self._pages.move_to_end(key)
@@ -755,6 +845,7 @@ class MHubContentClient:
                 page.bytes_loaded = cached.bytes_loaded
                 page.end = cached.end
                 page.incomplete = cached.incomplete
+                page.remote_added = cached.remote_added
         return page
 
     def has_more_items(self, content_type, category_id=""):
@@ -1099,6 +1190,19 @@ class MHubContentClient:
             if identifier:
                 yield identifier
 
+    def _youtube_episode_url(self, video_id, compatible=False):
+        """Resolve on the playback worker, never on the catalogue/GUI path."""
+        self._check_scope()
+        try:
+            from .mhub_youtube import resolve_episode_stream
+            return resolve_episode_stream(self, video_id, compatible)
+        except ContentError:
+            raise
+        except Exception:
+            # A missing optional resolver must not prevent normal mHub playback.
+            self._check_scope()
+            raise _playback_error() from None
+
     def _vod_playback_urls(self, item):
         if item.content_type == "series" and not item.episode:
             raise _playback_error()
@@ -1108,12 +1212,44 @@ class MHubContentClient:
         providers = self._providers
         seen = set()
         yielded_urls = set()
+        youtube_ids = set()
+        youtube_error = None
 
         def playable(payload):
-            for url in self._iter_play_sources(providers, self._item_sources(payload), seen, vod=True):
+            nonlocal youtube_error
+            sources = self._item_sources(payload)
+            for url in self._iter_play_sources(providers, sources, seen, vod=True):
                 if url not in yielded_urls:
                     yielded_urls.add(url)
                     yield url
+            if item.content_type != "series" or not item.episode:
+                return
+            for entry in sources:
+                candidate = _mapping(entry)
+                if candidate.get("kind") != "youtube" or not candidate.keys() <= {"kind", "videoId", "name", "language"}:
+                    continue
+                video_id = candidate.get("videoId")
+                if (not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id)
+                        or video_id in youtube_ids or len(youtube_ids) >= 3):
+                    continue
+                youtube_ids.add(video_id)
+                # A second, muxed AVC rendition is requested only if 5002
+                # rejects a split-audio/VP9 stream and asks for an alternative.
+                for compatible in (False, True):
+                    try:
+                        url, can_retry = self._youtube_episode_url(video_id, compatible)
+                    except ContentError as error:
+                        if error.reason != ContentError.PLAYBACK_URL:
+                            raise
+                        # Never retain a resolver's traceback/data across playback.
+                        youtube_error = str(error)
+                        break
+                    self._check_scope()
+                    if url not in yielded_urls:
+                        yielded_urls.add(url)
+                        yield url
+                    if not can_retry:
+                        break
 
         yield from playable(raw)
         first_error = None
@@ -1142,6 +1278,8 @@ class MHubContentClient:
                             raise
                         first_error = first_error or error
                         continue
+        if youtube_error is not None:
+            raise ContentError(youtube_error, ContentError.PLAYBACK_URL)
         if first_error is not None:
             raise first_error
 

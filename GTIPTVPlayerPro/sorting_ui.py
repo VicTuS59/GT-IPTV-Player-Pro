@@ -5,6 +5,7 @@ import sys
 import threading
 
 from .i18n import _, N_
+from .source_loader import NATIVE_TIMER_ERRORS, start_timer, stop_timer
 from .content_sort import SortStore, SortUnavailable, LABELS, SORT_TITLE, SORT_CONTENT, SORT_CHANNELS, NO_DATES, INCOMPLETE, SAVE_ERROR, Lease, sort_live_rows, preference_scope, VOD_LABELS
 
 EDIT_CATEGORIES = N_('Edit categories')
@@ -31,7 +32,14 @@ def list_timeout(screen, default):
 def context(screen):
     kind = screen.content_type
     channels = hasattr(screen, '_channel_order_scope')
-    category = screen.category if channels else (screen._entries[screen.selected_index] if screen._entries else None)
+    if channels:
+        category = screen.category
+    else:
+        entries = getattr(screen, '_entries', None)
+        index = getattr(screen, 'selected_index', None)
+        if not entries or not isinstance(index, int) or not 0 <= index < len(entries):
+            return None
+        category = entries[index]
     if category is None: return None
     return kind, str(getattr(category, 'category_id', '') or ''), channels, category
 
@@ -51,6 +59,7 @@ def _supported(screen):
 
 
 def _message(screen, text):
+    if getattr(screen, '_closed', True): return
     from Screens.MessageBox import MessageBox
     screen.session.open(MessageBox, _(text), type=MessageBox.TYPE_INFO)
 
@@ -72,11 +81,13 @@ def _failure(error, fallback=INCOMPLETE):
 
 
 def _start_job(job, work, name, failure=INCOMPLETE):
+    if not start_timer(job['timer'], 100):
+        return False
     try:
         threading.Thread(target=work, name=name, daemon=True).start()
-    except (RuntimeError, OSError):
+    except (RuntimeError, OSError, MemoryError):
         job['error'], job['done'] = failure, True
-    job['timer'].start(100, True)
+    return True
 
 
 def _choice(screen, title, options, callback):
@@ -84,8 +95,9 @@ def _choice(screen, title, options, callback):
     live = hasattr(screen, '_channel_order_scope')
     if live: screen._live_modal_active = True
     def selected(choice):
+        if getattr(screen, '_closed', True): return
         if live: screen._live_modal_active = False
-        if not getattr(screen, '_closed', True) and choice:
+        if isinstance(choice, (list, tuple)) and len(choice) > 1:
             callback(choice[1])
     screen.session.openWithCallback(selected, ChoiceBox, title=_(title), list=options)
 
@@ -144,6 +156,7 @@ def _date_support(screen, ctx, mode):
 
 
 def open_sort(screen):
+    if getattr(screen, '_closed', True): return
     ctx = context(screen)
     if ctx is None: return
     kind, category, channels, item = ctx
@@ -169,10 +182,13 @@ def cancel(screen):
     job, screen._sorting_job = getattr(screen, '_sorting_job', None), None
     if job is not None:
         job['token'].cancel()
-        job['timer'].stop()
+        stop_timer(job['timer'])
+        job.pop('connection', None)
         job['cancelled'].set()
         with job['lock']:
             if job.get('done'): _dispose(job)
+        if job.get('mhub') and not getattr(screen, '_closed', True):
+            screen['message'].setText('')
         _refresh_vod_message(screen)
     if hasattr(screen, '_live_modal_active'): screen._live_modal_active = False
 
@@ -263,6 +279,7 @@ def _full_live(screen, ctx, token, mode):
 
 
 def prepare_choice(screen, ctx, mode):
+    if getattr(screen, '_closed', True): return
     from enigma import eTimer
     from .browser import _WorkerToken, _connect_timer, _bounded_client_call
     cancel(screen)
@@ -274,9 +291,16 @@ def prepare_choice(screen, ctx, mode):
             screen.onHide.append(lambda:cancel(screen) if getattr(screen, '_sorting_job', None) is not None else None)
     kind, category, channels, item = ctx
     catalog = getattr(screen, '_'+kind+'_browser_catalog', None) if kind != 'live' else None
-    token = _WorkerToken(getattr(catalog, 'load_timeout', 120))
-    timer = eTimer()
-    job = dict(token=token, timer=timer, identity=(kind,category), lock=threading.Lock(), cancelled=threading.Event(), done=False)
+    client = screen.client
+    mhub = kind in ('movie', 'series') and catalog is None and getattr(client, 'source_type', '') == 'mhub'
+    try:
+        token = _WorkerToken(getattr(catalog, 'load_timeout', 120))
+        timer = eTimer()
+        job = dict(token=token, timer=timer, identity=(kind,category), lock=threading.Lock(),
+                   cancelled=threading.Event(), done=False, mhub=mhub)
+    except NATIVE_TIMER_ERRORS:
+        _message(screen, INCOMPLETE)
+        return
     screen._sorting_job = job
     if channels:
         screen._live_modal_active = True
@@ -289,6 +313,10 @@ def prepare_choice(screen, ctx, mode):
     def work():
         try:
             token.check()
+            if mhub:
+                # The mHub client prepares the complete order and saves its own scope.
+                _bounded_client_call(client, token, lambda:client.sort_vod(kind, category, mode))
+                return
             if kind == 'live':
                 entries, lease = _bounded_client_call(screen.client, token, lambda:_full_live(screen, ctx, token, mode))
                 job['entries'], job['lease'] = entries, lease
@@ -309,19 +337,20 @@ def prepare_choice(screen, ctx, mode):
                 job['done'] = True
                 if job['cancelled'].is_set(): _dispose(job)
     def poll():
-        if screen._sorting_job is not job:
-            timer.stop()
+        if getattr(screen, '_sorting_job', None) is not job:
+            stop_timer(timer)
             return
-        current = context(screen)
-        if (getattr(screen,'_closed',True) or current is None
-                or current[:2] != (kind,category)):
+        current = None if getattr(screen, '_closed', True) else context(screen)
+        if current is None or current[:2] != (kind,category):
             cancel(screen);return
         if not job['done']:
-            if token.expired():
+            if token.expired() or not start_timer(timer, 100):
                 cancel(screen);_message(screen, INCOMPLETE);return
-            timer.start(100, True);return
+            return
         screen._sorting_job = None
-        timer.stop()
+        stop_timer(timer)
+        job.pop('connection', None)
+        if mhub: screen['message'].setText('')
         _refresh_vod_message(screen)
         if channels: screen._live_modal_active = False
         try:
@@ -337,18 +366,33 @@ def prepare_choice(screen, ctx, mode):
                 screen._reindex_live_preview();screen._refresh_live_streams()
             elif kind == 'live': _message(screen, 'Saved')
             else:
-                catalog = getattr(screen, '_'+kind+'_browser_catalog')
-                catalog.configure_sort(mode, job.pop('view'))
+                if not mhub:
+                    catalog = getattr(screen, '_'+kind+'_browser_catalog')
+                    catalog.configure_sort(mode, job.pop('view'))
                 # An explicit new ordering must show its first result. Regular
                 # navigation/refresh still retain their own selection handling.
                 setattr(screen, '_sorting_restore_'+kind, None)
                 if kind == 'series':
                     getattr(screen, '_series_selection_by_category', {}).pop(category, None)
-                getattr(screen, '_start_'+kind+'_load')(item)
+                getattr(screen, '_start_'+kind+'_load')(current[3])
+                if mhub and kind == 'series':
+                    # The reload remembers the old tile before scheduling delivery.
+                    getattr(screen, '_series_selection_by_category', {}).pop(category, None)
+        except NATIVE_TIMER_ERRORS:
+            if not getattr(screen, '_closed', True):
+                if mhub:
+                    setattr(screen, '_'+kind+'_loading', False)
+                _message(screen, INCOMPLETE)
         finally: _dispose(job)
-    _connect_timer(timer, poll)
-    job['poll'] = poll
-    _start_job(job, work, 'GT-ContentSorting')
+    try:
+        job['connection'] = _connect_timer(timer, poll)
+        job['poll'] = poll
+        if _start_job(job, work, 'GT-ContentSorting'):
+            return
+    except NATIVE_TIMER_ERRORS:
+        pass
+    cancel(screen)
+    _message(screen, INCOMPLETE)
 
 
 def restore_page(screen, catalog, page, kind, category, generation, token):
@@ -497,4 +541,6 @@ def prepare_category_choice(screen, mode):
             screen._refresh_live_categories()
     _connect_timer(timer, poll)
     job['poll'] = poll
-    _start_job(job, work, 'GT-CategorySorting', SAVE_ERROR)
+    if not _start_job(job, work, 'GT-CategorySorting', SAVE_ERROR):
+        cancel(screen)
+        _message(screen, SAVE_ERROR)
